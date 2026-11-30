@@ -216,7 +216,7 @@ function DesktopDashboard() {
 
 
             {/* =================================
-                LEARN
+                CLASSROOM
             ================================= */}
 
             <Link
@@ -225,22 +225,22 @@ function DesktopDashboard() {
             >
 
               <div className="action-card-icon">
-                <img src="/assets/icons/book.svg" alt="Learn" style={{ width: 24, height: 24 }} />
+                <img src="/assets/icons/book.svg" alt="Classroom" style={{ width: 24, height: 24 }} />
               </div>
 
               <div className="action-card-content">
 
                 <h3>
-                  Learn
+                  Classroom
                 </h3>
 
                 <p>
-                  Explore subjects, topics, lessons and
-                  explanations.
+                  Choose a subject to access lessons,
+                  bookmarks and study tools.
                 </p>
 
                 <span>
-                  Start Learning →
+                  Enter Classroom →
                 </span>
 
               </div>

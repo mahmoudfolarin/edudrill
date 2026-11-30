@@ -38,7 +38,7 @@ function MobileDashboard() {
 
 
   const actions = [
-    { title: "Learn", desc: "Explore subjects and syllabus lessons", icon: "book.svg", link: "subjects", color: "#EFF6FF", textColor: "#1E3A8A" },
+    { title: "Classroom", desc: "Open your subjects, lessons and study tools", icon: "book.svg", link: "subjects", color: "#EFF6FF", textColor: "#1E3A8A" },
     { title: "Practice", desc: "Topic-by-topic timed practice", icon: "practice.svg", link: "practice", color: "#EFF6FF", textColor: "#2563EB" },
     { title: "Past Questions", desc: "Verified 20+ years examination papers", icon: "document.svg", link: "past-questions", color: "#F0FDF4", textColor: "#166534" },
     { title: "CBT Tests", desc: "Full timed mock examination simulation", icon: "target.svg", link: "cbt", color: "#FEF2F2", textColor: "#DC2626" },
@@ -77,7 +77,7 @@ function MobileDashboard() {
             <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: '#bfdbfe' }}>Complete</p>
           </div>
           <Link to={`/dashboard/${exam}/subjects`} style={{ background: 'white', color: '#1e40af', padding: '10px 16px', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', fontSize: '14px' }}>
-            Start Learning
+            Enter Classroom
           </Link>
         </div>
       </div>
