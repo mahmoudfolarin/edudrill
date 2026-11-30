@@ -40,10 +40,10 @@ function SubjectDashboard() {
       number: "01",
       icon: "📚",
       title: "Learn",
-      subtitle: "Build your knowledge",
+      subtitle: "Interactive AI Classroom",
       description:
-        "Study topics, lessons and key concepts carefully before testing yourself.",
-      action: "Start learning",
+        "Learn concepts step by step with your private AI teacher, check your understanding, and track weak areas.",
+      action: "Open AI Classroom",
       path: `/dashboard/${exam}/subjects/${subject}/learn`,
       className: "learn-feature",
     },

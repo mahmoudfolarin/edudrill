@@ -1,207 +1,235 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ActivationLock, FREE_SUBJECTS } from "../../components/ActivationLock";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../../components/ActivationLock";
+import { LearningStateBadge } from "../../components/ClassroomMessageCards";
+import "../../styles/classroom.css";
+import {
+  fetchClassroomTopics,
+  getClassroomApiBase,
+  getStudentKey,
+  formatSubjectLabel,
+} from "../../utils/classroomApi";
 
-function MobileLearn() {
-  const { exam, subject } = useParams();
+const EXAMS = ["waec", "jamb", "neco", "gce"];
 
-  const [, setSyllabus] = useState(null);
+export default function MobileLearn() {
+  const navigate = useNavigate();
+  const { exam = "waec", subject } = useParams();
+  const activeExam = exam.toLowerCase();
+  const studentKey = getStudentKey();
+
+  const [syllabus, setSyllabus] = useState(null);
   const [topics, setTopics] = useState([]);
+  const [recentSessions, setRecentSessions] = useState([]);
+  const [availableSubjects, setAvailableSubjects] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fallbackName = subject?.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-  const subjectName = subject === "english-language" ? "English Language" :
-                      subject === "general-mathematics" ? "General Mathematics" :
-                      subject === "literature-in-english" ? "Literature-in-English" : fallbackName;
+  const subjectName = syllabus?.subject_name || formatSubjectLabel(subject);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const base = getClassroomApiBase();
+      const [topicsRes, subjectsRes] = await Promise.all([
+        fetchClassroomTopics({ studentKey, exam: activeExam, subject }),
+        fetch(`${base}/api/exams/${activeExam}/subjects`)
+          .then((r) => r.json())
+          .then((d) => (d?.success ? d.subjects || [] : []))
+          .catch(() => []),
+      ]);
+      setSyllabus(topicsRes.syllabus || null);
+      setTopics(topicsRes.topics || []);
+      setRecentSessions(topicsRes.recentTopicSessions || []);
+      setAvailableSubjects(subjectsRes);
+    } catch (err) {
+      setError(err.message || "Unable to load topics.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function fetchSyllabus() {
-      try {
-        setLoading(true);
-        setError("");
-        setSyllabus(null);
-        setTopics([]);
-
-        const response = await fetch(`/api/syllabuses/${exam}/${subject}`);
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Failed to load syllabus");
-        }
-
-        const currentSyllabus = data.syllabus;
-        setSyllabus(currentSyllabus);
-
-        const syllabusTopics = currentSyllabus.topics || [];
-        const deviceIdentifier = localStorage.getItem("edudrill_device_id");
-        let completedLessonIds = [];
-        if (deviceIdentifier) {
-          try {
-            const progressRes = await fetch(`/api/progress/all?deviceIdentifier=${deviceIdentifier}`);
-            const progressData = await progressRes.json();
-            if (progressData.success) {
-              completedLessonIds = progressData.completedLessonIds || [];
-            }
-          } catch (e) {
-            console.error("Failed to fetch progress", e);
-          }
-        }
-
-        const topicsWithDetails = await Promise.all(
-          syllabusTopics.map(async (topic) => {
-            try {
-              const topicResponse = await fetch(`/api/topics/${topic.id}`);
-              const topicData = await topicResponse.json();
-
-              if (!topicResponse.ok || !topicData.success) {
-                return { ...topic, subtopics: [], lessons: [], progress: 0, icon: "📚" };
-              }
-
-              const topicDetails = topicData.topic || {};
-              const lessons = topicDetails.lessons || [];
-              const completedCount = lessons.filter(l => completedLessonIds.includes(l.id)).length;
-              const progressVal = lessons.length > 0 ? Math.round((completedCount / lessons.length) * 100) : 0;
-
-              return { ...topic, subtopics: topicDetails.subtopics || [], lessons: lessons, progress: progressVal, icon: "📚" };
-            } catch (topicError) {
-              console.error(`Failed to load topic ${topic.id}:`, topicError);
-              return { ...topic, subtopics: [], lessons: [], progress: 0, icon: "📚" };
-            }
-          })
-        );
-
-        setTopics(topicsWithDetails);
-      } catch (error) {
-        console.error("Syllabus loading error:", error);
-        setError(error.message || "Unable to load the syllabus. Please make sure the EduDrill server is running.");
-      } finally {
-        setLoading(false);
-      }
+    if (activeExam && subject) {
+      loadData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeExam, subject]);
 
-    if (exam && subject) {
-      fetchSyllabus();
-    }
-  }, [exam, subject]);
+  const filteredTopics = topics.filter(
+    (t) =>
+      !searchQuery.trim() ||
+      t.title.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      (t.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
 
-  const completedTopics = topics.filter(t => t.progress === 100).length;
-  const overallProgress = topics.length > 0 ? Math.round(topics.reduce((sum, t) => sum + t.progress, 0) / topics.length) : 0;
+  const latestTopicSession = recentSessions[0] || null;
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to={`/dashboard/${exam}/subjects/${subject}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
+    <main className="cls-mobile-shell" style={{ paddingBottom: "40px" }}>
+      <header className="cls-mobile-header">
+        <Link to={`/dashboard/${activeExam}/subjects/${subject}`} className="cls-back-btn">
           ←
         </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>Learn</strong>
+        <div style={{ textAlign: "center", minWidth: 0 }}>
+          <strong style={{ display: "block", fontSize: "15px", color: "#0B2144", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {subjectName}
+          </strong>
+          <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 600 }}>
+            {activeExam.toUpperCase()} · Topic Selection
+          </span>
         </div>
-        <div style={{ width: '24px' }} />
+        <Link to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`} className="cls-btn cls-btn-outline cls-btn-sm">
+          Insights
+        </Link>
       </header>
 
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
+        <div style={{ padding: "14px" }}>
+          <div className="cls-card" style={{ marginBottom: "14px", padding: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "10px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "10.5px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
+                  EXAM
+                </label>
+                <select
+                  value={activeExam}
+                  onChange={(e) => navigate(`/dashboard/${e.target.value}/subjects/${subject}/learn`)}
+                  style={{ width: "100%", padding: "8px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 700, background: "#FFFFFF" }}
+                >
+                  {EXAMS.map((ex) => (
+                    <option key={ex} value={ex}>
+                      {ex.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {availableSubjects.length > 0 && (
+                <div>
+                  <label style={{ display: "block", fontSize: "10.5px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
+                    SUBJECT
+                  </label>
+                  <select
+                    value={subject}
+                    onChange={(e) => {
+                      const target = e.target.value;
+                      if (!isProductActivated() && !FREE_SUBJECTS.includes(target)) {
+                        navigate("/activate");
+                        return;
+                      }
+                      navigate(`/dashboard/${activeExam}/subjects/${target}/learn`);
+                    }}
+                    style={{ width: "100%", padding: "8px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 600, background: "#FFFFFF" }}
+                  >
+                    {availableSubjects.map((sub) => (
+                      <option key={sub.slug} value={sub.slug}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
-      {/* HERO SECTION */}
-      <div style={{ padding: '32px 24px', background: 'linear-gradient(135deg, #0ea5e9 0%, #1e40af 100%)', color: 'white', borderRadius: '0 0 32px 32px', boxShadow: '0 10px 30px rgba(14, 165, 233, 0.2)', marginBottom: '32px' }}>
-        <div style={{ display: 'inline-block', background: 'rgba(255,255,255,0.2)', padding: '6px 12px', borderRadius: '20px', fontSize: '10px', fontWeight: '800', letterSpacing: '1px', marginBottom: '16px' }}>
-          {exam?.toUpperCase()} • {subjectName}
-        </div>
-        <h1 style={{ fontSize: '28px', margin: '0 0 8px 0', fontWeight: '800', lineHeight: 1.2 }}>Topics</h1>
-        
-        <div style={{ background: 'rgba(255,255,255,0.1)', padding: '16px', borderRadius: '16px', marginTop: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase' }}>Overall Progress</span>
-            <span style={{ fontSize: '16px', fontWeight: '800' }}>{overallProgress}%</span>
-          </div>
-          <div style={{ height: '8px', background: 'rgba(255,255,255,0.2)', borderRadius: '4px', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${overallProgress}%`, background: 'white', borderRadius: '4px' }}></div>
-          </div>
-          <div style={{ marginTop: '8px', fontSize: '12px', opacity: 0.9 }}>
-            {completedTopics} of {topics.length} topics completed
-          </div>
-        </div>
-      </div>
-
-      <div style={{ padding: '0 16px' }}>
-        
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '40px 0' }}>
-            <div style={{ width: '40px', height: '40px', border: '4px solid #e2e8f0', borderTopColor: '#0ea5e9', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 1s linear infinite' }} />
-            <p style={{ color: '#64748b', fontWeight: '600' }}>Loading topics...</p>
-            <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-          </div>
-        ) : error ? (
-          <div style={{ background: '#fee2e2', padding: '24px', borderRadius: '16px', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</div>
-            <h3 style={{ color: '#991b1b', margin: '0 0 8px 0' }}>Error</h3>
-            <p style={{ color: '#b91c1c', fontSize: '14px', margin: '0 0 16px 0' }}>{error}</p>
-            <button onClick={() => window.location.reload()} style={{ background: '#ef4444', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', fontWeight: 'bold' }}>Try Again</button>
-          </div>
-        ) : topics.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px 0' }}>
-            <div style={{ fontSize: '40px', marginBottom: '16px' }}>📚</div>
-            <h3 style={{ color: '#1e293b', margin: '0 0 8px 0' }}>No topics found</h3>
-            <p style={{ color: '#64748b' }}>There are currently no topics available for this syllabus.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {topics.map((topic, index) => (
-              <Link 
-                key={topic.id}
-                to={`/dashboard/${exam}/subjects/${subject}/learn/${topic.id}`}
+            {latestTopicSession && (
+              <Link
+                to={`/dashboard/${activeExam}/subjects/${subject}/learn/${latestTopicSession.topic_id}`}
                 style={{
-                  background: 'white',
-                  borderRadius: '20px',
-                  padding: '20px',
-                  textDecoration: 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
-                  border: '1px solid #f1f5f9',
-                  position: 'relative'
+                  marginTop: "12px",
+                  padding: "12px",
+                  borderRadius: "10px",
+                  background: "#EFF6FF",
+                  border: "1px solid #BFDBFE",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  textDecoration: "none",
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                    <div style={{ width: '48px', height: '48px', background: '#f0f9ff', color: '#0ea5e9', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold' }}>
-                      {String(index + 1).padStart(2, "0")}
-                    </div>
-                    <div>
-                      <h3 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#1e293b', fontWeight: '800' }}>{topic.title}</h3>
-                      <div style={{ fontSize: '12px', color: '#64748b', display: 'flex', gap: '12px' }}>
-                        <span>{topic.subtopics?.length || 0} subtopics</span>
-                        <span>{topic.lessons?.length || 0} lessons</span>
-                      </div>
-                    </div>
-                  </div>
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ fontSize: "10.5px", fontWeight: 800, color: "#1D4ED8", display: "block" }}>
+                    RESUME PREVIOUS LESSON
+                  </span>
+                  <strong style={{ fontSize: "13.5px", color: "#0B2144", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {latestTopicSession.topic_title}
+                  </strong>
                 </div>
-
-                <div style={{ marginTop: '8px' }}>
-                  <div style={{ height: '6px', background: '#f1f5f9', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${topic.progress}%`, background: topic.progress === 100 ? '#10b981' : '#0ea5e9', borderRadius: '3px' }}></div>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' }}>
-                    <span style={{ fontSize: '12px', color: topic.progress === 100 ? '#10b981' : '#64748b', fontWeight: '700' }}>
-                      {topic.progress === 100 ? "Completed" : `${topic.progress}%`}
-                    </span>
-                    <span style={{ fontSize: '12px', color: '#0ea5e9', fontWeight: 'bold' }}>
-                      {topic.progress > 0 ? "Continue" : "Start"} →
-                    </span>
-                  </div>
-                </div>
+                <span style={{ color: "#2563EB", fontWeight: 800, fontSize: "13px", flexShrink: 0 }}>
+                  Continue →
+                </span>
               </Link>
-            ))}
+            )}
           </div>
-        )}
 
-      </div>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search topics..."
+            style={{
+              width: "100%",
+              padding: "11px 14px",
+              borderRadius: "10px",
+              border: "1px solid #CBD5E1",
+              fontSize: "14px",
+              background: "#FFFFFF",
+              marginBottom: "14px",
+            }}
+          />
+
+          {loading && (
+            <div className="cls-card" style={{ textAlign: "center", padding: "32px 16px" }}>
+              <div className="cls-thinking-bar" style={{ margin: "0 auto" }}>
+                <span className="cls-pulse-dot" />
+                Loading topics...
+              </div>
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="cls-error-banner">
+              <span>{error}</span>
+              <button type="button" onClick={loadData} className="cls-btn cls-btn-outline cls-btn-sm">
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && (
+            <div style={{ display: "grid", gap: "12px" }}>
+              {filteredTopics.map((topic, index) => (
+                <Link
+                  key={topic.id}
+                  to={`/dashboard/${activeExam}/subjects/${subject}/learn/${topic.id}`}
+                  className="cls-card"
+                  style={{ textDecoration: "none", color: "inherit", padding: "16px" }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+                    <span style={{ fontSize: "11.5px", fontWeight: 800, color: "#2563EB" }}>
+                      TOPIC {String(topic.topic_order || index + 1).padStart(2, "0")}
+                    </span>
+                    <LearningStateBadge state={topic.learning_state} />
+                  </div>
+                  <h3 style={{ margin: "0 0 4px", fontSize: "15.5px", fontWeight: 800, color: "#0B2144" }}>
+                    {topic.title}
+                  </h3>
+                  <p style={{ margin: "0 0 10px", fontSize: "13px", color: "#64748B" }}>
+                    {topic.description || "Study with your interactive AI teacher."}
+                  </p>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#475569", alignItems: "center" }}>
+                    <span>{topic.subtopic_count || 0} subtopics</span>
+                    <strong style={{ color: "#2563EB" }}>
+                      {topic.learning_state === "not_started" ? "Start →" : "Continue →"}
+                    </strong>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
       </ActivationLock>
     </main>
   );
 }
-
-export default MobileLearn;

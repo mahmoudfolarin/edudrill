@@ -1,3 +1,6 @@
+const dns = require("dns")
+dns.setDefaultResultOrder("ipv4first")
+
 async function chatWithTutor(req, res) {
   try {
     const {
@@ -134,6 +137,8 @@ Use the conversation history to understand what those follow-up questions refer 
 
         body: JSON.stringify({
           model: "openrouter/free",
+          model: process.env.OPENROUTER_MODEL || "openrouter/free",
+          max_tokens: 2200,
 
           messages: conversation,
 

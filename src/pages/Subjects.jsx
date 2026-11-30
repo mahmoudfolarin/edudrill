@@ -216,8 +216,24 @@ function Subjects() {
           </div>
 
           {!loading && !error && (
-            <div className="subjects-count-badge">
-              {subjects.length} subjects
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <Link
+                to={`/dashboard/${exam}/learn`}
+                className="edudrill-btn edudrill-btn-primary"
+                style={{ padding: "8px 16px", fontSize: "13px" }}
+              >
+                Continue Learning &amp; Revision →
+              </Link>
+              <Link
+                to={`/dashboard/${exam}/learn/insights`}
+                className="edudrill-btn edudrill-btn-outline"
+                style={{ padding: "8px 14px", fontSize: "13px" }}
+              >
+                Learning Insights
+              </Link>
+              <div className="subjects-count-badge">
+                {subjects.length} subjects
+              </div>
             </div>
           )}
         </div>

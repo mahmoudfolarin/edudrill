@@ -10,7 +10,9 @@ import Dashboard from "./pages/Dashboard"
 import Subjects from "./pages/Subjects"
 import SubjectDashboard from "./pages/SubjectDashboard"
 import Learn from "./pages/Learn"
-import Topic from "./pages/Topic"
+import LearnDashboard from "./pages/LearnDashboard"
+import Classroom from "./pages/Classroom"
+import LearningInsights from "./pages/LearningInsights"
 import Lesson from "./pages/Lesson"
 import Practice from "./pages/Practice"
 import PastQuestions from "./pages/PastQuestions"
@@ -33,7 +35,7 @@ export default function DesktopApp() {
   useEffect(() => {
     // Silently pre-warm Render backend on initial app load
     const apiBase = import.meta.env.VITE_API_URL || "https://edudrill-1.onrender.com";
-    fetch(`${apiBase.replace(/\/+$/, "")}/api/health`).catch(() => {});
+    fetch(`${apiBase.replace(/\/+$/, "")}/api/health`).catch(() => { });
   }, []);
 
   return (
@@ -53,13 +55,16 @@ export default function DesktopApp() {
           <Route path="/dashboard/:exam/practice" element={<ErrorBoundary><ExamPractice /></ErrorBoundary>} />
           <Route path="/dashboard/:exam/cbt" element={<ExamCBT />} />
           <Route path="/dashboard/:exam/performance" element={<Performance />} />
+          <Route path="/dashboard/:exam/learn" element={<LearnDashboard />} />
+          <Route path="/dashboard/:exam/learn/insights" element={<LearningInsights />} />
 
           <Route path="/dashboard/:exam/subjects" element={<Subjects />} />
           <Route path="/dashboard/:exam/subjects/:subject" element={<SubjectDashboard />} />
           <Route path="/dashboard/:exam/subjects/:subject/bookmarks" element={<Bookmarks />} />
           <Route path="/dashboard/:exam/subjects/:subject/performance" element={<Performance />} />
           <Route path="/dashboard/:exam/subjects/:subject/learn" element={<Learn />} />
-          <Route path="/dashboard/:exam/subjects/:subject/learn/:topicId" element={<Topic />} />
+          <Route path="/dashboard/:exam/subjects/:subject/learn/insights" element={<LearningInsights />} />
+          <Route path="/dashboard/:exam/subjects/:subject/learn/:topicId" element={<Classroom />} />
           <Route path="/dashboard/:exam/subjects/:subject/learn/:topicId/lesson/:lessonId" element={<Lesson />} />
           <Route path="/dashboard/:exam/subjects/:subject/learn/:topicId/practice" element={<Practice />} />
 

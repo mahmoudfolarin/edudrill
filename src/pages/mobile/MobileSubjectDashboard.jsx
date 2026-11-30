@@ -28,8 +28,8 @@ function MobileSubjectDashboard() {
     {
       icon: "📚",
       title: "Learn",
-      subtitle: "Build your knowledge",
-      description: "Study topics, lessons and key concepts.",
+      subtitle: "Interactive AI Classroom",
+      description: "Learn step by step with your private AI teacher and check understanding.",
       path: `/dashboard/${exam}/subjects/${subject}/learn`,
       color: "#123b72",
       bg: "#f0f9ff"

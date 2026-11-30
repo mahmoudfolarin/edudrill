@@ -1,8 +1,12 @@
+const dns = require("dns")
+dns.setDefaultResultOrder("ipv4first")
+
 const express = require("express")
 const cors = require("cors")
 require("dotenv").config()
 
 const pool = require("./src/config/database")
+const { ensureClassroomTables } = require("./src/services/classroomDb")
 
 const paymentRoutes = require("./src/routes/paymentRoutes")
 const activationRoutes = require("./src/routes/activationRoutes")
@@ -16,6 +20,7 @@ const adminRoutes = require("./src/routes/adminRoutes")
 const examRoutes = require("./src/routes/examRoutes")
 const progressRoutes = require("./src/routes/progressRoutes")
 const aiTutorRoutes = require("./src/routes/aiTutorRoutes")
+const classroomRoutes = require("./src/routes/classroomRoutes")
 const userRoutes = require("./src/routes/userRoutes")
 
 const authRoutes = require("./src/routes/authRoutes")
@@ -103,6 +108,9 @@ app.use(
 
 // AI Tutor routes
 app.use("/api/ai-tutor", aiTutorRoutes)
+
+// AI Classroom routes
+app.use("/api/classroom", classroomRoutes)
 
 // User routes (Bookmarks & Performance)
 app.use("/api/user", userRoutes)
@@ -201,5 +209,8 @@ app.listen(PORT, () => {
   console.log(
     `EduDrill server running on port ${PORT}`,
   );
+  ensureClassroomTables()
+    .then(() => console.log("[CLASSROOM] Tables verified."))
+    .catch((err) => console.error("[CLASSROOM] Table init notice:", err.message));
   startKeepAlive();
 })

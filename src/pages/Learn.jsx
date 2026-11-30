@@ -1,598 +1,367 @@
-import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
-import { ActivationLock, FREE_SUBJECTS } from "../components/ActivationLock"
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import useMobile from "../hooks/useMobile";
+import MobileLearn from "./mobile/MobileLearn";
+import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../components/ActivationLock";
+import { LearningStateBadge } from "../components/ClassroomMessageCards";
+import "../styles/classroom.css";
+import {
+  fetchClassroomTopics,
+  getClassroomApiBase,
+  getStudentKey,
+  formatSubjectLabel,
+} from "../utils/classroomApi";
 
-function Learn() {
-  const { exam, subject } = useParams()
+const EXAMS = ["waec", "jamb", "neco", "gce"];
 
-  const [syllabus, setSyllabus] = useState(null)
-  const [topics, setTopics] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
+export default function Learn() {
+  const { isMobile } = useMobile();
+  const navigate = useNavigate();
+  const { exam = "waec", subject } = useParams();
+  const activeExam = exam.toLowerCase();
+  const studentKey = getStudentKey();
 
-  const fallbackName = subject
-    ?.split("-")
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(" ")
+  const [syllabus, setSyllabus] = useState(null);
+  const [topics, setTopics] = useState([]);
+  const [recentSessions, setRecentSessions] = useState([]);
+  const [availableSubjects, setAvailableSubjects] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const subjectName =
-    subject === "english-language"
-      ? "English Language"
-      : subject === "general-mathematics"
-        ? "General Mathematics"
-        : subject === "literature-in-english"
-          ? "Literature-in-English"
-          : fallbackName
+  const subjectName = syllabus?.subject_name || formatSubjectLabel(subject);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const base = getClassroomApiBase();
+      const [topicsRes, subjectsRes] = await Promise.all([
+        fetchClassroomTopics({ studentKey, exam: activeExam, subject }).catch(async (err) => {
+          if (window.desktopApi) {
+            const deskData = await window.desktopApi.getSyllabus(activeExam, subject);
+            if (deskData && deskData.topics) {
+              return {
+                success: true,
+                syllabus: deskData.syllabus,
+                topics: (deskData.topics || []).map((t) => ({
+                  ...t,
+                  subtopic_count: t.subtopics?.length || 0,
+                  lesson_count: t.lessons?.length || 0,
+                  learning_state: "not_started",
+                  sections_completed: 0,
+                  weak_concept_count: 0,
+                })),
+                recentTopicSessions: [],
+              };
+            }
+          }
+          throw err;
+        }),
+        fetch(`${base}/api/exams/${activeExam}/subjects`)
+          .then((r) => r.json())
+          .then((d) => (d?.success ? d.subjects || [] : []))
+          .catch(() => []),
+      ]);
+
+      setSyllabus(topicsRes.syllabus || null);
+      setTopics(topicsRes.topics || []);
+      setRecentSessions(topicsRes.recentTopicSessions || []);
+      setAvailableSubjects(subjectsRes);
+    } catch (err) {
+      setError(err.message || "Unable to load topics for this subject.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function fetchSyllabus() {
-      try {
-        setLoading(true)
-        setError("")
-        setSyllabus(null)
-        setTopics([])
-
-        if (window.desktopApi) {
-          try {
-            const deskData = await window.desktopApi.getSyllabus(exam, subject);
-            if (deskData && deskData.syllabus) {
-              setSyllabus(deskData.syllabus);
-              setTopics(deskData.topics || []);
-              setLoading(false);
-              return;
-            }
-          } catch (deskErr) {
-            console.error("Desktop syllabus error:", deskErr);
-          }
-        }
-
-        // Get the active syllabus for this exam + subject
-        const response = await fetch(
-          `/api/syllabuses/${exam}/${subject}`,
-        )
-
-        const data = await response.json()
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Failed to load syllabus",
-          )
-        }
-
-        const currentSyllabus = data.syllabus
-
-        setSyllabus(currentSyllabus)
-
-        // The syllabus endpoint returns the topics.
-        // Now retrieve the details for each topic.
-        const syllabusTopics =
-          currentSyllabus.topics || []
-
-        // Retrieve completed lessons from backend
-        const deviceIdentifier = localStorage.getItem("edudrill_device_id")
-        let completedLessonIds = []
-        if (deviceIdentifier) {
-          try {
-            const progressRes = await fetch(`/api/progress/all?deviceIdentifier=${deviceIdentifier}`)
-            const progressData = await progressRes.json()
-            if (progressData.success) {
-              completedLessonIds = progressData.completedLessonIds || []
-            }
-          } catch (e) {
-            console.error("Failed to fetch progress", e)
-          }
-        }
-
-        const topicsWithDetails =
-          await Promise.all(
-            syllabusTopics.map(async (topic) => {
-              try {
-                const topicResponse = await fetch(
-                  `/api/topics/${topic.id}`,
-                )
-
-                const topicData =
-                  await topicResponse.json()
-
-                if (
-                  !topicResponse.ok ||
-                  !topicData.success
-                ) {
-                  return {
-                    ...topic,
-                    subtopics: [],
-                    lessons: [],
-                    progress: 0,
-                    icon: "📚",
-                  }
-                }
-
-                const topicDetails =
-                  topicData.topic || {}
-                  
-                const lessons = topicDetails.lessons || []
-                const completedCount = lessons.filter(l => completedLessonIds.includes(l.id)).length
-                const progressVal = lessons.length > 0 ? Math.round((completedCount / lessons.length) * 100) : 0
-
-                return {
-                  ...topic,
-                  subtopics:
-                    topicDetails.subtopics || [],
-                  lessons: lessons,
-                  progress: progressVal,
-                  icon: "📚",
-                }
-              } catch (topicError) {
-                console.error(
-                  `Failed to load topic ${topic.id}:`,
-                  topicError,
-                )
-
-                return {
-                  ...topic,
-                  subtopics: [],
-                  lessons: [],
-                  progress: 0,
-                  icon: "📚",
-                }
-              }
-            }),
-          )
-
-        setTopics(topicsWithDetails)
-      } catch (error) {
-        console.error(
-          "Syllabus loading error:",
-          error,
-        )
-
-        setError(
-          error.message ||
-            "Unable to load the syllabus. Please make sure the EduDrill server is running.",
-        )
-      } finally {
-        setLoading(false)
-      }
+    if (activeExam && subject) {
+      loadData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeExam, subject]);
 
-    if (exam && subject) {
-      fetchSyllabus()
+  if (isMobile) {
+    return <MobileLearn />;
+  }
+
+  const filteredTopics = topics.filter((topic) => {
+    const matchesSearch =
+      !searchQuery.trim() ||
+      topic.title.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      (topic.description || "").toLowerCase().includes(searchQuery.trim().toLowerCase());
+
+    if (!matchesSearch) return false;
+
+    if (statusFilter === "in_progress") {
+      return topic.learning_state !== "not_started";
     }
-  }, [exam, subject])
+    if (statusFilter === "needs_revision") {
+      return (
+        topic.learning_state === "requires_revision" ||
+        topic.learning_state === "needs_clarification" ||
+        (topic.weak_concept_count || 0) > 0
+      );
+    }
+    if (statusFilter === "not_started") {
+      return topic.learning_state === "not_started";
+    }
+    return true;
+  });
 
-  const completedTopics = topics.filter(
-    (topic) => topic.progress === 100,
-  ).length
-
-  const overallProgress =
-    topics.length > 0
-      ? Math.round(
-          topics.reduce(
-            (total, topic) =>
-              total + topic.progress,
-            0,
-          ) / topics.length,
-        )
-      : 0
+  const studiedCount = topics.filter((t) => t.learning_state !== "not_started").length;
+  const demonstratedCount = topics.filter((t) => t.learning_state === "demonstrated_understanding").length;
+  const latestTopicSession = recentSessions[0] || null;
 
   return (
-    <main className="learn-page">
-
-      {/* =========================
-          TOP BAR
-      ========================= */}
-
-      <header className="learn-topbar">
-
-        <Link
-          to={`/dashboard/${exam}/subjects/${subject}`}
-          className="learn-brand"
-        >
-          <div className="learn-logo">
-            E
-          </div>
-
-          <div>
-            <strong>
-              EduDrill
-            </strong>
-
-            <span>
-              Smart Exam Preparation
-            </span>
-          </div>
-        </Link>
-
-        <div className="learn-topbar-right">
-
-          <div className="learn-exam-pill">
-            <span></span>
-            {exam?.toUpperCase()}
-          </div>
-
-          <Link
-            to={`/dashboard/${exam}/subjects/${subject}`}
-            className="learn-back-link"
-          >
+    <main className="cls-shell">
+      <header className="cls-topbar">
+        <div className="cls-topbar-left">
+          <Link to={`/dashboard/${activeExam}/subjects/${subject}`} className="cls-back-btn">
             ← {subjectName}
           </Link>
-
+          <Link to={`/dashboard/${activeExam}/learn`} className="cls-brand-chip">
+            <div className="cls-brand-mark">E</div>
+            <div>
+              <strong style={{ display: "block", fontSize: "14px" }}>EduDrill AI Classroom</strong>
+              <span style={{ fontSize: "11.5px", color: "#64748B" }}>Topic Selection</span>
+            </div>
+          </Link>
         </div>
 
+        <div className="cls-topbar-right">
+          <Link to={`/dashboard/${activeExam}/learn`} className="cls-btn cls-btn-outline cls-btn-sm">
+            Learn Dashboard
+          </Link>
+          <Link
+            to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`}
+            className="cls-btn cls-btn-outline cls-btn-sm"
+          >
+            Learning Insights
+          </Link>
+        </div>
       </header>
 
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
+        <div className="cls-container">
+          {/* SELECTORS & PREVIOUS ACTIVITY */}
+          <section className="cls-card" style={{ marginBottom: "20px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "18px", flexWrap: "wrap" }}>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                  <span className="cls-exam-pill">{activeExam.toUpperCase()}</span>
+                  <span style={{ fontSize: "12.5px", color: "#64748B", fontWeight: 600 }}>
+                    {syllabus?.syllabus_year || "Verified Syllabus"}
+                  </span>
+                </div>
+                <h1 style={{ margin: "0 0 6px", fontSize: "26px", fontWeight: 800, color: "#0B2144" }}>
+                  {subjectName} Topics
+                </h1>
+                <p style={{ margin: 0, fontSize: "14px", color: "#475569" }}>
+                  Choose any topic to enter the interactive AI Classroom. Your teacher introduces one concept at a time and waits for your pace.
+                </p>
+              </div>
 
-      {/* =========================
-          HERO
-      ========================= */}
+              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+                <div>
+                  <label htmlFor="exam-select" style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
+                    EXAMINATION
+                  </label>
+                  <select
+                    id="exam-select"
+                    value={activeExam}
+                    onChange={(e) => navigate(`/dashboard/${e.target.value}/subjects/${subject}/learn`)}
+                    style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 600, background: "#FFFFFF" }}
+                  >
+                    {EXAMS.map((ex) => (
+                      <option key={ex} value={ex}>
+                        {ex.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-      <section className="learn-hero">
+                {availableSubjects.length > 0 && (
+                  <div>
+                    <label htmlFor="subject-select" style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
+                      SUBJECT
+                    </label>
+                    <select
+                      id="subject-select"
+                      value={subject}
+                      onChange={(e) => {
+                        const target = e.target.value;
+                        if (!isProductActivated() && !FREE_SUBJECTS.includes(target)) {
+                          navigate("/activate");
+                          return;
+                        }
+                        navigate(`/dashboard/${activeExam}/subjects/${target}/learn`);
+                      }}
+                      style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 600, background: "#FFFFFF", maxWidth: "220px" }}
+                    >
+                      {availableSubjects.map((sub) => (
+                        <option key={sub.slug} value={sub.slug}>
+                          {sub.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
 
-        <div className="learn-hero-content">
-
-          <div className="learn-breadcrumb">
-
-            <Link to={`/dashboard/${exam}`}>
-              Dashboard
-            </Link>
-
-            <span>›</span>
-
-            <Link
-              to={`/dashboard/${exam}/subjects`}
-            >
-              Subjects
-            </Link>
-
-            <span>›</span>
-
-            <strong>
-              {subjectName}
-            </strong>
-
-            <span>›</span>
-
-            <strong>
-              Learn
-            </strong>
-
-          </div>
-
-          <div className="learn-label">
-            <span></span>
-            {exam?.toUpperCase()} • LEARNING
-          </div>
-
-          <h1>
-            Learn {subjectName}
-          </h1>
-
-          <p>
-            Work through the topics at your own
-            pace. Learn the concepts, study examples
-            and build the knowledge you need for the
-            exam.
-          </p>
-
-        </div>
-
-
-        {/* PROGRESS */}
-
-        <div className="learn-progress-card">
-
-          <div className="learn-progress-circle">
-
-            <strong>
-              {overallProgress}%
-            </strong>
-
-            <span>
-              Progress
-            </span>
-
-          </div>
-
-          <div className="learn-progress-info">
-
-            <span>
-              YOUR PROGRESS
-            </span>
-
-            <h2>
-              Keep going.
-            </h2>
-
-            <p>
-              {completedTopics} of{" "}
-              {topics.length} topics completed
-            </p>
-
-            <div className="learn-progress-bar">
-
+            {latestTopicSession && (
               <div
                 style={{
-                  width: `${overallProgress}%`,
+                  marginTop: "16px",
+                  padding: "14px 16px",
+                  borderRadius: "12px",
+                  background: "#EFF6FF",
+                  border: "1px solid #BFDBFE",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "12px",
+                  flexWrap: "wrap",
                 }}
-              ></div>
+              >
+                <div>
+                  <span style={{ fontSize: "11px", fontWeight: 800, color: "#1D4ED8", textTransform: "uppercase" }}>
+                    Previous Learning Activity
+                  </span>
+                  <div style={{ fontSize: "14.5px", fontWeight: 700, color: "#0B2144", marginTop: "2px" }}>
+                    {latestTopicSession.topic_title} · Part {latestTopicSession.current_part_index}
+                  </div>
+                </div>
+                <Link
+                  to={`/dashboard/${activeExam}/subjects/${subject}/learn/${latestTopicSession.topic_id}`}
+                  className="cls-btn cls-btn-primary cls-btn-sm"
+                >
+                  Continue Topic →
+                </Link>
+              </div>
+            )}
+          </section>
 
+          {/* SEARCH & FILTERS */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${topics.length} ${subjectName} topics...`}
+              style={{
+                flex: "1 1 280px",
+                padding: "10px 14px",
+                borderRadius: "10px",
+                border: "1px solid #CBD5E1",
+                fontSize: "14px",
+                background: "#FFFFFF",
+              }}
+            />
+
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              {[
+                { id: "all", label: `All (${topics.length})` },
+                { id: "in_progress", label: `Started (${studiedCount})` },
+                { id: "needs_revision", label: "Needs Revision" },
+                { id: "not_started", label: "Not Started" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`cls-exam-tab ${statusFilter === tab.id ? "active" : ""}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
-
           </div>
 
-        </div>
-
-      </section>
-
-
-      {/* =========================
-          COURSE CONTENT
-      ========================= */}
-
-      <section className="learn-content">
-
-        <div className="learn-section-heading">
-
-          <div>
-
-            <span>
-              COURSE CONTENT
-            </span>
-
-            <h2>
-              Topics
-            </h2>
-
-          </div>
-
-          <p>
-            {syllabus
-              ? `${syllabus.syllabus_year} syllabus`
-              : "Choose a topic to start learning."}
-          </p>
-
-        </div>
-
-
-        {/* LOADING */}
-
-        {loading && (
-
-          <div className="learn-loading">
-
-            <div>
-              Loading syllabus...
-            </div>
-
-            <p>
-              EduDrill is retrieving your
-              syllabus from the database.
+          {!loading && !error && (
+            <p style={{ fontSize: "13px", color: "#64748B", margin: "0 0 16px" }}>
+              Showing <strong>{filteredTopics.length}</strong> of {topics.length} topics ·{" "}
+              <strong>{demonstratedCount}</strong> with demonstrated understanding
             </p>
-
-          </div>
-
-        )}
-
-
-        {/* ERROR */}
-
-        {error && (
-
-          <div className="learn-error">
-
-            <strong>
-              Unable to load syllabus
-            </strong>
-
-            <p>
-              {error}
-            </p>
-
-          </div>
-
-        )}
-
-
-        {/* TOPICS */}
-
-        {!loading &&
-          !error &&
-          topics.length > 0 && (
-
-            <div className="learn-topic-grid">
-
-              {topics.map(
-                (topic, index) => (
-
-                  <Link
-                    key={topic.id}
-                    to={`/dashboard/${exam}/subjects/${subject}/learn/${topic.id}`}
-                    className="learn-topic-card"
-                  >
-
-                    <div className="learn-topic-top">
-
-                      <div className="learn-topic-icon">
-                        {topic.icon}
-                      </div>
-
-                      <span className="learn-topic-number">
-                        {String(
-                          index + 1,
-                        ).padStart(2, "0")}
-                      </span>
-
-                    </div>
-
-
-                    <div className="learn-topic-body">
-
-                      <h3>
-                        {topic.title}
-                      </h3>
-
-                      <p>
-                        {topic.description ||
-                          `Study ${topic.title} and build the knowledge you need for ${subjectName}.`}
-                      </p>
-
-                    </div>
-
-
-                    <div className="learn-topic-meta">
-
-                      <span>
-                        {topic.subtopics?.length ||
-                          0}{" "}
-                        subtopics
-                      </span>
-
-                      <span>
-                        {topic.lessons?.length ||
-                          0}{" "}
-                        lessons
-                      </span>
-
-                    </div>
-
-
-                    <div className="learn-topic-progress">
-
-                      <div
-                        style={{
-                          width: `${topic.progress}%`,
-                        }}
-                      ></div>
-
-                    </div>
-
-
-                    <div className="learn-topic-action">
-
-                      <span>
-                        {topic.progress > 0
-                          ? "Continue learning"
-                          : "Explore topic"}
-                      </span>
-
-                      <strong>
-                        →
-                      </strong>
-
-                    </div>
-
-                  </Link>
-
-                ),
-              )}
-
-            </div>
-
           )}
 
+          {loading && (
+            <div className="cls-card" style={{ textAlign: "center", padding: "48px 20px" }}>
+              <div className="cls-thinking-bar" style={{ margin: "0 auto 10px" }}>
+                <span className="cls-pulse-dot" />
+                Loading syllabus topics...
+              </div>
+            </div>
+          )}
 
-        {/* NO TOPICS */}
+          {!loading && error && (
+            <div className="cls-error-banner">
+              <span>{error}</span>
+              <button type="button" onClick={loadData} className="cls-btn cls-btn-outline cls-btn-sm">
+                Retry
+              </button>
+            </div>
+          )}
 
-        {!loading &&
-          !error &&
-          topics.length === 0 && (
-
-            <div className="learn-error">
-
-              <strong>
-                No topics found
+          {!loading && !error && filteredTopics.length === 0 && (
+            <div className="cls-card" style={{ textAlign: "center", padding: "40px 20px" }}>
+              <strong style={{ display: "block", fontSize: "16px", color: "#0B2144", marginBottom: "6px" }}>
+                No matching topics found
               </strong>
-
-              <p>
-                There are currently no topics
-                available for this syllabus.
+              <p style={{ margin: 0, color: "#64748B", fontSize: "13.5px" }}>
+                Try clearing your search or switching the status filter.
               </p>
-
             </div>
-
           )}
 
+          {!loading && !error && filteredTopics.length > 0 && (
+            <div className="cls-grid-3">
+              {filteredTopics.map((topic, index) => (
+                <Link
+                  key={topic.id}
+                  to={`/dashboard/${activeExam}/subjects/${subject}/learn/${topic.id}`}
+                  className="cls-card cls-card-hover"
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 800, color: "#2563EB" }}>
+                      TOPIC {String(topic.topic_order || index + 1).padStart(2, "0")}
+                    </span>
+                    <LearningStateBadge state={topic.learning_state} />
+                  </div>
 
-        {/* =========================
-            LEARNING TIP
-        ========================= */}
+                  <h3 style={{ margin: "0 0 6px", fontSize: "16px", fontWeight: 800, color: "#0B2144", lineHeight: 1.35 }}>
+                    {topic.title}
+                  </h3>
 
-        <div className="learn-bottom-card">
+                  <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#64748B", lineHeight: 1.5 }}>
+                    {topic.description || `Explore ${topic.title} step by step with your AI teacher.`}
+                  </p>
 
-          <div className="learn-bottom-icon">
-            💡
-          </div>
+                  <div style={{ display: "flex", gap: "12px", fontSize: "12px", color: "#475569", marginBottom: "12px", flexWrap: "wrap" }}>
+                    <span>{topic.subtopic_count || 0} subtopics</span>
+                    {topic.sections_completed > 0 && (
+                      <span>· {topic.sections_completed} section{topic.sections_completed === 1 ? "" : "s"} studied</span>
+                    )}
+                    {(topic.weak_concept_count || 0) > 0 && (
+                      <span style={{ color: "#DC2626", fontWeight: 700 }}>
+                        · {topic.weak_concept_count} to revise
+                      </span>
+                    )}
+                  </div>
 
-          <div>
-
-            <span>
-              LEARNING TIP
-            </span>
-
-            <h2>
-              Don't just read. Practice what
-              you learn.
-            </h2>
-
-            <p>
-              After studying a topic, use
-              Practice to test your understanding
-              and identify areas that need more
-              attention.
-            </p>
-
-          </div>
-
-          <Link
-            to={`/dashboard/${exam}/practice?subject=${subject}`}
-          >
-            Practice →
-          </Link>
-
+                  <span style={{ marginTop: "auto", fontSize: "13px", fontWeight: 700, color: "#2563EB" }}>
+                    {topic.learning_state === "not_started" ? "Start Topic in Classroom →" : "Continue in Classroom →"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
-
-      </section>
-
-
-      {/* =========================
-          FOOTER
-      ========================= */}
-
-      <footer className="learn-footer">
-
-        <div>
-
-          <strong>
-            EduDrill
-          </strong>
-
-          <span>
-            Smart Exam Preparation
-          </span>
-
-        </div>
-
-        <p>
-          Prepare smarter. Practice better.
-          Perform with confidence.
-        </p>
-
-        <Link
-          to={`/dashboard/${exam}/subjects/${subject}`}
-        >
-          Back to subject →
-        </Link>
-
-      </footer>
-
       </ActivationLock>
-
     </main>
-  )
+  );
 }
-
-export default Learn

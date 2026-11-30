@@ -95,6 +95,41 @@ function MobileSubjects() {
         </div>
 
         {/* SEARCH BAR */}
+        <div style={{ marginBottom: '16px', display: 'flex', gap: '8px' }}>
+          <Link
+            to={`/dashboard/${exam}/learn`}
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              background: '#2563EB',
+              color: '#FFFFFF',
+              padding: '11px 12px',
+              borderRadius: '12px',
+              fontSize: '13px',
+              fontWeight: '700',
+              textDecoration: 'none'
+            }}
+          >
+            Continue Learning →
+          </Link>
+          <Link
+            to={`/dashboard/${exam}/learn/insights`}
+            style={{
+              textAlign: 'center',
+              background: '#FFFFFF',
+              color: '#0B2144',
+              border: '1px solid #CBD5E1',
+              padding: '11px 12px',
+              borderRadius: '12px',
+              fontSize: '13px',
+              fontWeight: '700',
+              textDecoration: 'none'
+            }}
+          >
+            Insights
+          </Link>
+        </div>
+
         <div style={{ marginBottom: '32px' }}>
           <input 
             type="text" 
