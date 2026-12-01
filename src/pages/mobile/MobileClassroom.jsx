@@ -54,24 +54,31 @@ export default function MobileClassroom() {
   };
 
   const loadClassroom = async () => {
+    setInitialLoading(true);
+    setInitialError("");
+    setActionError("");
+    setLastFailedRequest(null);
+
+    fetchClassroomTopics({ studentKey, exam: activeExam, subject })
+      .then((topicsRes) => {
+        if (topicsRes?.topics) {
+          setAllTopics(topicsRes.topics);
+          const matched = topicsRes.topics.find((t) => String(t.id) === String(topicId));
+          if (matched) {
+            setTopic((prev) => prev || matched);
+          }
+        }
+      })
+      .catch(() => {});
+
     try {
-      setInitialLoading(true);
-      setInitialError("");
-      setActionError("");
-      setLastFailedRequest(null);
-
-      const [sessionRes, topicsRes] = await Promise.all([
-        openClassroomSession({
-          studentKey,
-          exam: activeExam,
-          subject,
-          topicId: Number(topicId),
-        }),
-        fetchClassroomTopics({ studentKey, exam: activeExam, subject }).catch(() => null),
-      ]);
-
+      const sessionRes = await openClassroomSession({
+        studentKey,
+        exam: activeExam,
+        subject,
+        topicId: Number(topicId),
+      });
       applySessionPayload(sessionRes);
-      if (topicsRes?.topics) setAllTopics(topicsRes.topics);
     } catch (err) {
       setInitialError(err.message || "Unable to open the AI Classroom right now.");
     } finally {

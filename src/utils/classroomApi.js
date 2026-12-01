@@ -5,8 +5,12 @@ import { getUserIdentifier } from "./userScope";
  * and Electron desktop builds.
  */
 export function getClassroomApiBase() {
+  const configured = (import.meta.env.VITE_API_URL || "https://edudrill-1.onrender.com").replace(/\/+$/, "");
   if (typeof window !== "undefined" && window.desktopApi) {
-    return (import.meta.env.VITE_API_URL || "https://edudrill-1.onrender.com").replace(/\/+$/, "");
+    return configured;
+  }
+  if (import.meta.env.PROD && import.meta.env.VITE_API_URL) {
+    return configured;
   }
   return "";
 }
@@ -87,34 +91,46 @@ export function formatSubjectLabel(slug) {
     .join(" ");
 }
 
-async function requestJson(path, options = {}) {
+async function requestJson(path, options = {}, timeoutMs = 45000) {
   const base = getClassroomApiBase();
   const url = `${base}${path}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const response = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-
-  let data;
   try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+      ...options,
+    });
 
-  if (!response.ok || !data?.success) {
-    const err = new Error(
-      data?.message || `Request failed (${response.status}). Please check your connection and try again.`,
-    );
-    err.status = response.status;
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+
+    if (!response.ok || !data?.success) {
+      const err = new Error(
+        data?.message || `Request failed (${response.status}). Please check your connection and try again.`,
+      );
+      err.status = response.status;
+      throw err;
+    }
+
+    return data;
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new Error("The request timed out. Please click Retry.", { cause: err });
+    }
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return data;
 }
 
 export function fetchLearnDashboard({ studentKey, exam }) {
@@ -136,17 +152,25 @@ export function fetchLearningInsights({ studentKey, exam, subject }) {
 }
 
 export function openClassroomSession({ studentKey, exam, subject, topicId }) {
-  return requestJson("/api/classroom/session/open", {
-    method: "POST",
-    body: JSON.stringify({ studentKey, exam, subject, topicId }),
-  });
+  return requestJson(
+    "/api/classroom/session/open",
+    {
+      method: "POST",
+      body: JSON.stringify({ studentKey, exam, subject, topicId }),
+    },
+    65000,
+  );
 }
 
 export function interactClassroomSession(sessionId, payload) {
-  return requestJson(`/api/classroom/session/${sessionId}/interact`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return requestJson(
+    `/api/classroom/session/${sessionId}/interact`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    65000,
+  );
 }
 
 export function reportClassroomMistake(payload) {

@@ -123,12 +123,23 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
 
   const model = process.env.OPENROUTER_MODEL || "openrouter/free";
   let lastError = null;
+  let includeReasoningHint = true;
 
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
+    const timeoutId = setTimeout(() => controller.abort(), 24000);
 
     try {
+      const requestBody = {
+        model,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+      };
+      if (includeReasoningHint) {
+        requestBody.reasoning = { effort: "low" };
+      }
+
       const response = await fetch(OPENROUTER_URL, {
         method: "POST",
         signal: controller.signal,
@@ -138,12 +149,7 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
           "HTTP-Referer": "https://edudrill.com",
           "X-Title": "EduDrill AI Classroom",
         },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature,
-          max_tokens: maxTokens,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       const data = await response.json();
@@ -152,8 +158,12 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
         const msg = data?.error?.message || `AI service returned status ${response.status}`;
         lastError = new Error(msg);
         lastError.statusCode = response.status;
+        if (response.status === 400 && /reasoning/i.test(msg)) {
+          includeReasoningHint = false;
+          continue;
+        }
         if (response.status >= 500 || response.status === 429) {
-          await new Promise((r) => setTimeout(r, 500 * attempt));
+          await new Promise((r) => setTimeout(r, 400 * attempt));
           continue;
         }
         throw lastError;
@@ -163,7 +173,7 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
       if (!content || !String(content).trim()) {
         lastError = new Error("The AI teacher returned an empty response.");
         lastError.statusCode = 502;
-        await new Promise((r) => setTimeout(r, 400 * attempt));
+        await new Promise((r) => setTimeout(r, 350 * attempt));
         continue;
       }
 
@@ -172,7 +182,7 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
         if (!parsed) {
           lastError = new Error("The AI teacher response could not be structured properly.");
           lastError.statusCode = 502;
-          await new Promise((r) => setTimeout(r, 400 * attempt));
+          await new Promise((r) => setTimeout(r, 350 * attempt));
           continue;
         }
         return { parsed, raw: String(content), modelUsed: data?.model || model };
@@ -189,10 +199,10 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
       } else {
         lastError = err;
       }
-      if (attempt === 3) {
+      if (attempt === 2) {
         throw lastError;
       }
-      await new Promise((r) => setTimeout(r, 500 * attempt));
+      await new Promise((r) => setTimeout(r, 400 * attempt));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -287,7 +297,7 @@ Generate Part ${partIndex} now as valid JSON.`;
       { role: "user", content: userPrompt },
     ],
     temperature: 0.5,
-    maxTokens: 2800,
+    maxTokens: 1800,
     expectJson: true,
   });
 
