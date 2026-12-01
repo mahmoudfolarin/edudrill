@@ -46,6 +46,7 @@ export default function MobileClassroom() {
 
   const streamEndRef = useRef(null);
   const composerRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
 
   const applySessionPayload = (data) => {
     if (data.session) setSession(data.session);
@@ -89,6 +90,7 @@ export default function MobileClassroom() {
 
   useEffect(() => {
     if (topicId) {
+      prevMsgCountRef.current = 0;
       setDrawerOpen(false);
       loadClassroom();
     }
@@ -96,9 +98,12 @@ export default function MobileClassroom() {
   }, [activeExam, subject, topicId]);
 
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > prevMsgCountRef.current && prevMsgCountRef.current > 0) {
+      streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    } else if (actionLoading) {
       streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
+    prevMsgCountRef.current = messages.length;
   }, [messages.length, actionLoading]);
 
   const runAction = async (action, extra = {}) => {

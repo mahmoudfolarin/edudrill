@@ -16,8 +16,9 @@ function UserHeader() {
     return 'Guest';
   });
 
-  // Hide on landing page, onboarding, and dedicated exam/practice modes
-  const isHidden = location.pathname === '/' || location.pathname === '/onboarding' || location.pathname.includes('/cbt') || location.pathname.includes('/practice');
+  // Hide on landing page, onboarding, dedicated exam/practice modes, and fullscreen AI Classroom
+  const isClassroomRoom = /\/learn\/\d+(\/|$)/.test(location.pathname);
+  const isHidden = location.pathname === '/' || location.pathname === '/onboarding' || location.pathname.includes('/cbt') || location.pathname.includes('/practice') || isClassroomRoom;
   if (isHidden) return null;
 
   return (

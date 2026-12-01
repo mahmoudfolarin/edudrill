@@ -64,9 +64,17 @@ async function fetchTopicBundle(topicId) {
     [topicId],
   );
 
+  const seenSubtopics = new Set();
+  const uniqueSubtopics = subtopicsRes.rows.filter((st) => {
+    const key = String(st.title || "").trim().toLowerCase();
+    if (!key || seenSubtopics.has(key)) return false;
+    seenSubtopics.add(key);
+    return true;
+  });
+
   return {
     topic,
-    subtopics: subtopicsRes.rows,
+    subtopics: uniqueSubtopics,
   };
 }
 

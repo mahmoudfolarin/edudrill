@@ -48,6 +48,7 @@ export default function Classroom() {
 
   const streamEndRef = useRef(null);
   const composerRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
 
   const applySessionPayload = (data) => {
     if (data.session) setSession(data.session);
@@ -93,15 +94,19 @@ export default function Classroom() {
 
   useEffect(() => {
     if (!isMobile && topicId) {
+      prevMsgCountRef.current = 0;
       loadClassroom();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeExam, subject, topicId, isMobile]);
 
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > prevMsgCountRef.current && prevMsgCountRef.current > 0) {
+      streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    } else if (actionLoading) {
       streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
+    prevMsgCountRef.current = messages.length;
   }, [messages.length, actionLoading]);
 
   if (isMobile) {
@@ -235,7 +240,7 @@ export default function Classroom() {
   );
 
   return (
-    <main className="cls-shell">
+    <main className="cls-shell cls-shell--room">
       <header className="cls-topbar">
         <div className="cls-topbar-left">
           <Link to={`/dashboard/${activeExam}/subjects/${subject}/learn`} className="cls-back-btn">
