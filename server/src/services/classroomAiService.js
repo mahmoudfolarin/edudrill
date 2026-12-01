@@ -18,13 +18,13 @@ function getSubjectPedagogyGuide(subjectSlug = "", subjectName = "") {
     return `SUBJECT PEDAGOGY (Literature-in-English):
 - Focus on themes, characterisation, narrative/dramatic structure, literary devices, tone, and textual analysis skills.
 - Illustrate devices with short, clearly marked illustrative examples or well-established literary principles.
-- CRITICAL ACCURACY RULE: Never fabricate quotations, line numbers, character actions, or plot events from set texts. If a specific passage or set text is not provided in the curriculum context, state that clearly and teach the analytical skill using explicitly marked illustrative examples.`;
+- CRITICAL ACCURACY RULE: Never fabricate quotations, line numbers, character actions, or plot events from set texts. If a specific passage or set text is not provided, teach the analytical skill using explicitly marked illustrative examples.`;
   }
 
   if (key.includes("english")) {
     return `SUBJECT PEDAGOGY (English Language):
 - Teach grammatical, comprehension, summary, or oral-English rules explicitly.
-- In keyPoints and academicExamples, always show clear CORRECT vs. INCORRECT usage pairs (e.g., "Incorrect: ... -> Correct: ...") and explain why.
+- In keyCharacteristicsOrRules and academicExamples, show clear CORRECT vs. INCORRECT usage pairs (e.g., "Incorrect: ... -> Correct: ...") and explain why.
 - Address common Nigerian English exam pitfalls (concord, prepositions, tense sequence, stress patterns, summary conciseness).`;
   }
 
@@ -32,7 +32,7 @@ function getSubjectPedagogyGuide(subjectSlug = "", subjectName = "") {
     return `SUBJECT PEDAGOGY (Islamic Studies / IRK):
 - Use accurate Islamic terminology (with plain English explanation alongside Arabic/transliterated terms).
 - Distinguish established Islamic teachings from illustrative everyday examples.
-- CRITICAL ACCURACY RULE: Never fabricate Qur'anic surah/ayah numbers, Hadith narrators, or chains of transmission. If you are not completely certain of an exact reference number, state the principle honestly without guessing a citation.`;
+- CRITICAL ACCURACY RULE: Never fabricate Qur'anic surah/ayah numbers, Hadith narrators, or chains of transmission.`;
   }
 
   if (
@@ -51,38 +51,23 @@ function getSubjectPedagogyGuide(subjectSlug = "", subjectName = "") {
 - Connect formal academic definitions to relatable Nigerian everyday situations and clear examination insights for WAEC, NECO, GCE, and JAMB.`;
 }
 
-function buildCurriculumContext({ exam, subjectName, topic, subtopics, lessons, weakConcepts }) {
-  const cleanLessons = (lessons || [])
-    .map((l) => {
-      const raw = String(l.content || "");
-      const isTemplate = raw.includes("${title}") || raw.trim().length < 40;
-      const stripped = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      return {
-        title: l.title,
-        order: l.lesson_order,
-        snippet: isTemplate ? null : stripped.slice(0, 450),
-      };
-    })
-    .slice(0, 12);
-
-  const subtopicList = (subtopics || []).map((s, idx) => `${idx + 1}. ${s.title}${s.description ? ` (${s.description})` : ""}`).join("\n");
-  const lessonDetails = cleanLessons
-    .map((l) => `- ${l.title}${l.snippet ? `: ${l.snippet}` : ""}`)
+function buildTopicContext({ exam, subjectName, topic, subtopics, weakConcepts }) {
+  const subtopicList = (subtopics || [])
+    .slice(0, 8)
+    .map((s, idx) => `${idx + 1}. ${s.title}`)
     .join("\n");
 
   const weakSummary = (weakConcepts || [])
-    .map((c) => `- ${c.concept_name} [${c.learning_state}]${c.last_misconception ? `: previous misconception: ${c.last_misconception}` : ""}`)
+    .map((c) => `- ${c.concept_name} [${c.learning_state}]${c.last_misconception ? `: ${c.last_misconception}` : ""}`)
     .join("\n");
 
-  return `VERIFIED CURRICULUM CONTEXT:
+  return `LESSON TARGET:
 Examination: ${(exam || "WAEC").toUpperCase()}
 Subject: ${subjectName}
 Topic: ${topic.title}
-Topic Description: ${topic.description || "Standard senior secondary syllabus topic."}
-Subtopics in Syllabus Order:
-${subtopicList || "- Core concepts of " + topic.title}
-${lessonDetails ? `\nVerified Lesson Notes:\n${lessonDetails}` : ""}
-${weakSummary ? `\nStudent's Previous Weak Concepts to be Mindful Of:\n${weakSummary}` : ""}`;
+${topic.description ? `Topic Focus: ${topic.description}` : ""}
+${subtopicList ? `Suggested Outline:\n${subtopicList}` : ""}
+${weakSummary ? `Student's Previous Weak Concepts:\n${weakSummary}` : ""}`;
 }
 
 function extractJsonObject(rawText) {
@@ -113,7 +98,21 @@ function extractJsonObject(rawText) {
   }
 }
 
-async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, expectJson = true }) {
+function getModelCandidates() {
+  const configured = process.env.OPENROUTER_MODEL;
+  const list = [
+    configured,
+    "openrouter/free",
+    "liquid/lfm-3-1.7b:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "openrouter/free",
+  ].filter(Boolean);
+  // Preserve final openrouter/free retry if earlier models hit transient 429
+  return list.filter((m, idx) => idx === list.length - 1 || list.indexOf(m) === idx);
+}
+
+async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 3600, expectJson = true }) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     const err = new Error("OPENROUTER_API_KEY is not configured on the backend.");
@@ -121,25 +120,15 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
     throw err;
   }
 
-  const model = process.env.OPENROUTER_MODEL || "openrouter/free";
+  const candidates = getModelCandidates();
   let lastError = null;
-  let includeReasoningHint = true;
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let i = 0; i < candidates.length; i += 1) {
+    const model = candidates[i];
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 24000);
+    const timeoutId = setTimeout(() => controller.abort(), 22000);
 
     try {
-      const requestBody = {
-        model,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-      };
-      if (includeReasoningHint) {
-        requestBody.reasoning = { effort: "low" };
-      }
-
       const response = await fetch(OPENROUTER_URL, {
         method: "POST",
         signal: controller.signal,
@@ -149,21 +138,34 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
           "HTTP-Referer": "https://edudrill.com",
           "X-Title": "EduDrill AI Classroom",
         },
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature,
+          max_tokens: maxTokens,
+        }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         const msg = data?.error?.message || `AI service returned status ${response.status}`;
-        lastError = new Error(msg);
+        const isDailyLimit = /free-models-per-day/i.test(msg);
+        const friendlyMsg = isDailyLimit
+          ? "Daily free AI request limit reached on OpenRouter (50/day). Please add credits on OpenRouter or switch OPENROUTER_MODEL / wait for daily reset."
+          : response.status === 429
+            ? "The AI teacher is handling many requests right now. Your input is saved—please wait a few seconds and click Retry."
+            : msg;
+        lastError = new Error(friendlyMsg);
         lastError.statusCode = response.status;
-        if (response.status === 400 && /reasoning/i.test(msg)) {
-          includeReasoningHint = false;
+        if (isDailyLimit) {
+          throw lastError;
+        }
+        if (response.status === 429) {
+          await new Promise((r) => setTimeout(r, 900));
           continue;
         }
-        if (response.status >= 500 || response.status === 429) {
-          await new Promise((r) => setTimeout(r, 400 * attempt));
+        if (response.status >= 500 || response.status === 404 || response.status === 400) {
           continue;
         }
         throw lastError;
@@ -171,24 +173,22 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
 
       const content = data?.choices?.[0]?.message?.content;
       if (!content || !String(content).trim()) {
-        lastError = new Error("The AI teacher returned an empty response.");
+        lastError = new Error("The AI teacher returned an empty response. Retrying another model...");
         lastError.statusCode = 502;
-        await new Promise((r) => setTimeout(r, 350 * attempt));
         continue;
       }
 
+      const rawStr = String(content).trim();
       if (expectJson) {
-        const parsed = extractJsonObject(String(content));
-        if (!parsed) {
-          lastError = new Error("The AI teacher response could not be structured properly.");
-          lastError.statusCode = 502;
-          await new Promise((r) => setTimeout(r, 350 * attempt));
-          continue;
-        }
-        return { parsed, raw: String(content), modelUsed: data?.model || model };
+        const parsed = extractJsonObject(rawStr);
+        return {
+          parsed,
+          raw: rawStr,
+          modelUsed: data?.model || model,
+        };
       }
 
-      return { text: String(content).trim(), modelUsed: data?.model || model };
+      return { text: rawStr, modelUsed: data?.model || model };
     } catch (err) {
       if (err.name === "AbortError") {
         lastError = new Error("The AI teacher took too long to respond. Please retry.");
@@ -199,10 +199,6 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
       } else {
         lastError = err;
       }
-      if (attempt === 2) {
-        throw lastError;
-      }
-      await new Promise((r) => setTimeout(r, 400 * attempt));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -213,9 +209,25 @@ async function callOpenRouter({ messages, temperature = 0.55, maxTokens = 2600, 
 
 function buildConversationSummary(recentMessages = []) {
   return recentMessages
-    .slice(-10)
-    .map((m) => `${m.role.toUpperCase()} (${m.message_type}): ${String(m.plain_text || "").slice(0, 650)}`)
+    .slice(-8)
+    .map((m) => `${m.role.toUpperCase()} (${m.message_type}): ${String(m.plain_text || "").slice(0, 500)}`)
     .join("\n---\n");
+}
+
+function buildFallbackTeachingPayload(rawText, topicTitle, partIndex) {
+  const cleaned = rawText.replace(/```[a-z]*\n?/gi, "").replace(/```/g, "").trim();
+  const paragraphs = cleaned.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  return {
+    sectionTitle: `Part ${partIndex}: ${topicTitle}`,
+    conceptName: topicTitle,
+    partSummary: `Interactive teacher lesson on ${topicTitle}`,
+    introduction: paragraphs[0] || cleaned,
+    detailedExplanation: {
+      epistemicLabel: "Teacher Explanation",
+      paragraphs: paragraphs.slice(1),
+    },
+    closingPrompt: "Take your time with this. Click 'I understand, check me' or ask me any question below.",
+  };
 }
 
 async function generateTeachingSection({
@@ -224,94 +236,92 @@ async function generateTeachingSection({
   subjectName,
   topic,
   subtopics,
-  lessons,
   partIndex,
   totalParts,
   weakConcepts,
   recentMessages,
   revisionConcept,
 }) {
-  const curriculum = buildCurriculumContext({ exam, subjectName, topic, subtopics, lessons, weakConcepts });
+  const topicContext = buildTopicContext({ exam, subjectName, topic, subtopics, weakConcepts });
   const pedagogy = getSubjectPedagogyGuide(subjectSlug, subjectName);
   const targetSubtopic = subtopics?.[partIndex - 1] || null;
   const historyText = buildConversationSummary(recentMessages);
 
   const systemPrompt = `You are the EduDrill AI Classroom Teacher conducting a private, interactive 1-on-1 lesson for a Nigerian secondary school student.
+You are an expert teacher in ${subjectName} for ${(exam || "WAEC").toUpperCase()}. Teach directly from your subject expertise on the chosen topic—do NOT ask for syllabus files or wait for an intro prompt.
 
 CENTRAL RULE:
-Teach ONE focused section (Part ${partIndex} of ${totalParts}) and STOP. Never teach multiple parts at once. Never ask the student to jump ahead automatically.
+Teach ONE focused section (Part ${partIndex} of ${totalParts}) and STOP. Never teach multiple parts at once.
 
 ${pedagogy}
 
 ACCURACY & EPISTEMIC HONESTY:
 - Clearly distinguish Established Academic Facts, Illustrative Classroom Examples, and Teacher Explanations.
-- Never fabricate historical events, constitution clauses, exam rules, quotations, literary evidence, or religious citations.
-- If uncertain about an exact quote/date/citation, acknowledge uncertainty instead of inventing it.
+- Never fabricate historical events, constitution clauses, quotations, literary evidence, or religious citations.
 
 OUTPUT FORMAT:
-Return ONLY valid JSON (no markdown fences, no extra prose) matching this exact schema:
+Return ONLY valid JSON (no markdown fences) matching this schema:
 {
   "sectionTitle": "Short clear title for Part ${partIndex}",
-  "conceptName": "Core concept name being taught in this section (3-6 words)",
-  "partSummary": "1-sentence overview of what this section covers",
-  "introduction": "Warm, accessible 2-3 sentence introduction assuming the student may be new to this.",
+  "conceptName": "Core concept name being taught (3-6 words)",
+  "partSummary": "1-sentence overview",
+  "introduction": "Warm 2-3 sentence introduction assuming the student may be completely new to this.",
   "familiarExample": {
     "epistemicLabel": "Illustrative Example",
-    "scenario": "A relatable everyday Nigerian situation or analogy that builds intuition before jargon."
+    "scenario": "A relatable everyday Nigerian situation or analogy."
   },
   "formalDefinition": {
     "epistemicLabel": "Established Academic Fact",
-    "definition": "Clear, accurate academic definition suitable for ${(exam || "WAEC").toUpperCase()}."
+    "definition": "Clear academic definition for ${(exam || "WAEC").toUpperCase()}."
   },
   "detailedExplanation": {
     "epistemicLabel": "Teacher Explanation",
-    "paragraphs": ["Paragraph 1 expanding the concept clearly...", "Paragraph 2 connecting steps or mechanisms..."]
+    "paragraphs": ["Paragraph 1 expanding the concept clearly...", "Paragraph 2 explaining how it works..."]
   },
   "keyCharacteristicsOrRules": [
-    { "title": "Point or Rule Title", "detail": "Clear explanation (for English, include Correct vs Incorrect examples here)" }
+    { "title": "Key Point", "detail": "Clear explanation" }
   ],
   "academicExamples": [
-    { "epistemicLabel": "Illustrative Example or Established Case", "example": "Concrete subject-adapted example with explanation" }
+    { "epistemicLabel": "Illustrative Example", "example": "Concrete subject-adapted example" }
   ],
   "examConsiderations": [
-    "Specific ${(exam || "WAEC").toUpperCase()} / JAMB / NECO exam tip, marking point, or common student mistake to avoid"
+    "Important ${(exam || "WAEC").toUpperCase()} / JAMB / NECO exam tip or common pitfall"
   ],
-  "uncertaintyNote": "Empty string unless a specific citation/quote/syllabus item requires an honesty disclaimer",
+  "uncertaintyNote": "",
   "closingPrompt": "Warm 1-sentence invitation telling the student you are waiting for them to click 'I understand, check me' or ask a question."
 }`;
 
-  const userPrompt = `${curriculum}
+  const userPrompt = `${topicContext}
 
 LESSON POSITION:
 Teaching Part ${partIndex} of ${totalParts}.
-${targetSubtopic ? `Focus Subtopic for this part: "${targetSubtopic.title}"${targetSubtopic.description ? ` — ${targetSubtopic.description}` : ""}` : `Cover the ${partIndex === 1 ? "foundational" : "next logical"} concept of "${topic.title}".`}
-${revisionConcept ? `SPECIAL FOCUS: The student chose to revise the previously difficult concept "${revisionConcept}". Approach it patiently with fresh clarity.` : ""}
+${targetSubtopic ? `Focus on: "${targetSubtopic.title}"` : `Cover the ${partIndex === 1 ? "foundational concept" : "next key concept"} of "${topic.title}".`}
+${revisionConcept ? `SPECIAL FOCUS: Revise the previously difficult concept "${revisionConcept}" patiently from a fresh angle.` : ""}
+${historyText ? `PREVIOUS HISTORY (build naturally without repeating earlier parts):\n${historyText}` : "Begin teaching Part 1 right away!"}`;
 
-${historyText ? `PREVIOUS CLASSROOM HISTORY (do not repeat earlier parts verbatim; build naturally from them):\n${historyText}` : "This is the start of the lesson. Begin teaching immediately without asking the student what they want to start with."}
-
-Generate Part ${partIndex} now as valid JSON.`;
-
-  const { parsed, modelUsed } = await callOpenRouter({
+  const { parsed, raw, modelUsed } = await callOpenRouter({
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
     temperature: 0.5,
-    maxTokens: 1800,
+    maxTokens: 3600,
     expectJson: true,
   });
 
+  const payload = parsed || buildFallbackTeachingPayload(raw, topic.title, partIndex);
+
   const plainText = [
-    `${parsed.sectionTitle || topic.title}`,
-    parsed.introduction,
-    parsed.familiarExample?.scenario ? `Familiar Example: ${parsed.familiarExample.scenario}` : "",
-    parsed.formalDefinition?.definition ? `Definition: ${parsed.formalDefinition.definition}` : "",
-    ...(Array.isArray(parsed.detailedExplanation?.paragraphs) ? parsed.detailedExplanation.paragraphs : []),
+    `${payload.sectionTitle || topic.title}`,
+    payload.introduction,
+    payload.familiarExample?.scenario ? `Familiar Example: ${payload.familiarExample.scenario}` : "",
+    payload.formalDefinition?.definition ? `Definition: ${payload.formalDefinition.definition}` : "",
+    ...(Array.isArray(payload.detailedExplanation?.paragraphs) ? payload.detailedExplanation.paragraphs : []),
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  return { payload: parsed, plainText, modelUsed };
+  return { payload, plainText, modelUsed };
 }
 
 async function generateUnderstandingCheck({
@@ -330,10 +340,9 @@ async function generateUnderstandingCheck({
 ${pedagogy}
 
 RULES:
-- Prioritise ONE focused, open-ended question (1-2 sentences) that requires the student to explain the concept in their own words or apply it to one short situation.
-- Avoid packing 3 separate sub-questions into one prompt so the student can answer clearly and concisely.
-- Do NOT ask a trivial yes/no question or pure one-word recall unless paired with "why".
-- Stop and wait for the student's answer. Do NOT include the answer in the question.
+- Ask ONE focused, open-ended question (1-2 sentences) requiring the student to explain the concept in their own words or apply it to one short situation.
+- Avoid packing 3 separate sub-questions into one prompt.
+- Stop and wait for the student's answer. Do NOT reveal the answer.
 
 Return ONLY valid JSON:
 {
@@ -345,28 +354,33 @@ Return ONLY valid JSON:
   const userPrompt = `Exam: ${(exam || "WAEC").toUpperCase()}
 Subject: ${subjectName}
 Topic: ${topic.title}
-Current Section Taught: ${currentSection?.sectionTitle || topic.title}
+Current Section: ${currentSection?.sectionTitle || topic.title}
 Concept: ${currentSection?.conceptName || topic.title}
-Key Points Covered: ${JSON.stringify(currentSection?.keyCharacteristicsOrRules || [])}
 
 Recent Classroom Context:
 ${historyText}
 
-Generate ONE open-ended understanding check question as JSON.`;
+Generate ONE focused open-ended understanding check question.`;
 
-  const { parsed, modelUsed } = await callOpenRouter({
+  const { parsed, raw, modelUsed } = await callOpenRouter({
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
     temperature: 0.55,
-    maxTokens: 1200,
+    maxTokens: 2400,
     expectJson: true,
   });
 
+  const payload = parsed || {
+    conceptName: currentSection?.conceptName || topic.title,
+    question: raw,
+    guidanceHint: "Explain in your own words—you don't need textbook phrasing.",
+  };
+
   return {
-    payload: parsed,
-    plainText: parsed.question || `In your own words, explain the main idea of ${currentSection?.conceptName || topic.title}.`,
+    payload,
+    plainText: payload.question || `In your own words, explain the main idea of ${currentSection?.conceptName || topic.title}.`,
     modelUsed,
   };
 }
@@ -391,21 +405,18 @@ ${pedagogy}
 
 EVALUATION PRINCIPLES:
 - Evaluate conceptual understanding, accuracy, completeness, misconceptions, and missing points.
-- NEVER judge solely by exact keyword matching. Reward accurate understanding expressed in simple or everyday Nigerian English.
+- NEVER judge solely by exact keyword matching. Reward accurate understanding expressed in everyday Nigerian English.
 - Never shame, discourage, or patronise the student.
 - If verdict is "correct":
   - "headline" MUST start with: "Excellent understanding. You're ready for the next part."
   - Explain clearly WHY their answer demonstrates understanding.
   - Set "canAdvance": true and "followUpQuestion": "".
 - If verdict is "partial":
-  - Identify what they understood ("understoodPoints") and what is missing ("missingPoints").
-  - Explain the missing piece clearly in "adaptiveExplanation".
-  - Ask ONE targeted "followUpQuestion" to verify the missing piece. Set "canAdvance": false.
+  - Identify "understoodPoints" and "missingPoints".
+  - Explain the missing piece in "adaptiveExplanation" and ask ONE targeted "followUpQuestion". Set "canAdvance": false.
 - If verdict is "incorrect":
   - "headline" MUST start with: "Not quite. Let's approach this from another angle."
-  - Identify misconceptions respectfully ("misconceptions").
-  - Provide a GENUINELY DIFFERENT "adaptiveExplanation" (do NOT repeat the earlier explanation; use a fresh everyday analogy, contrast, or step-by-step breakdown; simplify harder words since consecutiveMisses=${consecutiveMisses}).
-  - Ask ONE simpler, encouraging "followUpQuestion". Set "canAdvance": false.
+  - Provide a GENUINELY DIFFERENT "adaptiveExplanation" (fresh analogy, simpler terms since consecutiveMisses=${consecutiveMisses}) and ask ONE simpler "followUpQuestion". Set "canAdvance": false.
 
 Return ONLY valid JSON:
 {
@@ -414,12 +425,12 @@ Return ONLY valid JSON:
   "learningState": "demonstrated_understanding" | "developing_understanding" | "needs_clarification" | "requires_revision",
   "headline": "Encouraging verdict headline",
   "understoodPoints": ["Point student got right"],
-  "missingPoints": ["Important point missing if partial/incorrect"],
-  "misconceptions": ["Specific misconception if any"],
-  "feedback": "Direct, respectful evaluation of the student's answer",
-  "adaptiveExplanation": "Required for partial/incorrect: a genuinely new angle or explanation of the missing/misunderstood idea; empty string if correct",
-  "differentExample": "Optional fresh relatable example when incorrect or partial",
-  "followUpQuestion": "New targeted understanding check if partial or incorrect; empty string if correct",
+  "missingPoints": ["Missing point if any"],
+  "misconceptions": ["Misconception if any"],
+  "feedback": "Direct, respectful evaluation",
+  "adaptiveExplanation": "Fresh angle explanation if partial/incorrect; empty string if correct",
+  "differentExample": "Fresh relatable example if partial/incorrect",
+  "followUpQuestion": "New targeted question if partial/incorrect; empty string if correct",
   "canAdvance": true | false
 }`;
 
@@ -429,47 +440,59 @@ Topic: ${topic.title}
 Concept: ${currentSection?.conceptName || topic.title}
 Question Asked: ${questionText}
 Student's Answer: ${studentAnswer}
-Consecutive Misses So Far: ${consecutiveMisses}
+Consecutive Misses: ${consecutiveMisses}
 
-Recent Classroom History:
-${historyText}
+Recent Context:
+${historyText}`;
 
-Evaluate the student's answer strictly according to the rubric and return valid JSON.`;
-
-  const { parsed, modelUsed } = await callOpenRouter({
+  const { parsed, raw, modelUsed } = await callOpenRouter({
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
     temperature: 0.4,
-    maxTokens: 2200,
+    maxTokens: 3000,
     expectJson: true,
   });
 
-  // Enforce required UX copy guarantees
-  if (parsed.verdict === "correct") {
-    parsed.canAdvance = true;
-    if (!String(parsed.headline || "").startsWith("Excellent understanding. You're ready for the next part.")) {
-      parsed.headline = "Excellent understanding. You're ready for the next part.";
+  const payload = parsed || {
+    verdict: "partial",
+    conceptName: currentSection?.conceptName || topic.title,
+    learningState: "developing_understanding",
+    headline: "Let's check that together.",
+    understoodPoints: [],
+    missingPoints: [],
+    misconceptions: [],
+    feedback: raw,
+    adaptiveExplanation: "",
+    differentExample: "",
+    followUpQuestion: "Could you explain that key idea in one more sentence in your own words?",
+    canAdvance: false,
+  };
+
+  if (payload.verdict === "correct") {
+    payload.canAdvance = true;
+    if (!String(payload.headline || "").startsWith("Excellent understanding. You're ready for the next part.")) {
+      payload.headline = "Excellent understanding. You're ready for the next part.";
     }
-    parsed.learningState = "demonstrated_understanding";
-  } else if (parsed.verdict === "partial") {
-    parsed.canAdvance = false;
-    parsed.learningState = parsed.learningState || "developing_understanding";
+    payload.learningState = "demonstrated_understanding";
+  } else if (payload.verdict === "partial") {
+    payload.canAdvance = false;
+    payload.learningState = payload.learningState || "developing_understanding";
   } else {
-    parsed.verdict = "incorrect";
-    parsed.canAdvance = false;
-    if (!String(parsed.headline || "").includes("Not quite")) {
-      parsed.headline = "Not quite. Let's approach this from another angle.";
+    payload.verdict = "incorrect";
+    payload.canAdvance = false;
+    if (!String(payload.headline || "").includes("Not quite")) {
+      payload.headline = "Not quite. Let's approach this from another angle.";
     }
-    parsed.learningState = consecutiveMisses >= 1 ? "requires_revision" : "needs_clarification";
+    payload.learningState = consecutiveMisses >= 1 ? "requires_revision" : "needs_clarification";
   }
 
-  const plainText = [parsed.headline, parsed.feedback, parsed.adaptiveExplanation, parsed.followUpQuestion]
+  const plainText = [payload.headline, payload.feedback, payload.adaptiveExplanation, payload.followUpQuestion]
     .filter(Boolean)
     .join("\n\n");
 
-  return { payload: parsed, plainText, modelUsed };
+  return { payload, plainText, modelUsed };
 }
 
 async function generateFollowUpResponse({
@@ -489,10 +512,10 @@ async function generateFollowUpResponse({
 
   const actionInstructions = {
     explain_again: "Re-explain the current concept clearly using a different structure than before so it clicks.",
-    another_example: "Provide a brand-new, relatable Nigerian and examination-relevant example of the current concept, and unpack why it fits.",
-    simpler: "Simplify the explanation dramatically. Replace technical terms with everyday language and short, clear sentences.",
-    explore_further: "Go deeper into nuances, edge cases, comparisons, or common WAEC/JAMB/NECO traps on this exact concept—without jumping to the next syllabus part.",
-    ask_question: `Answer the student's specific question directly, thoroughly, and warmly: "${studentMessage}". Connect it back to the current topic.`,
+    another_example: "Provide a brand-new, relatable Nigerian and examination-relevant example of the current concept.",
+    simpler: "Simplify the explanation dramatically. Replace technical terms with everyday language and short sentences.",
+    explore_further: "Go deeper into nuances, edge cases, or common WAEC/JAMB/NECO traps on this exact concept without jumping to the next part.",
+    ask_question: `Answer the student's specific question directly, thoroughly, and warmly: "${studentMessage}".`,
   };
 
   const systemPrompt = `You are the EduDrill AI Classroom Teacher responding to a student mid-lesson.
@@ -500,52 +523,60 @@ async function generateFollowUpResponse({
 ${pedagogy}
 
 RULES:
-- Respond ONLY to the student's request/action.
-- Do NOT advance to the next teaching part or dump the next syllabus section.
+- Respond ONLY to the student's request/question.
+- Do NOT advance to the next teaching part automatically.
 - Stop and wait after answering.
-- Maintain epistemic honesty: distinguish Established Academic Facts from Illustrative Examples, and never fabricate quotes, dates, or citations.
 
 Return ONLY valid JSON:
 {
-  "title": "Short helpful heading for this response",
+  "title": "Short helpful heading",
   "conceptName": "${currentSection?.conceptName || topic.title}",
   "epistemicLabel": "Teacher Explanation" | "Illustrative Example" | "Established Academic Fact",
-  "explanation": "Clear multi-paragraph answer tailored to the student's request",
-  "example": "Concrete supporting example (especially if asked for an example or simpler explanation)",
-  "examNote": "Optional brief exam consideration if helpful, or empty string",
-  "uncertaintyNote": "Empty string unless an honest uncertainty disclosure is needed",
-  "closingPrompt": "Short inviting line waiting for the student's next move"
+  "explanation": "Clear answer tailored to the student's request",
+  "example": "Concrete supporting example if helpful",
+  "examNote": "Optional brief exam consideration",
+  "uncertaintyNote": "",
+  "closingPrompt": "Short inviting line waiting for the student"
 }`;
 
   const userPrompt = `Exam: ${(exam || "WAEC").toUpperCase()}
 Subject: ${subjectName}
 Topic: ${topic.title}
 Current Section: ${currentSection?.sectionTitle || topic.title}
-Current State: ${awaitingAction}${lastQuestion ? ` (Active check question: ${lastQuestion})` : ""}
+Current State: ${awaitingAction}${lastQuestion ? ` (Check question: ${lastQuestion})` : ""}
 
-Requested Action: ${action}
+Action: ${action}
 Instruction: ${actionInstructions[action] || actionInstructions.ask_question}
 
 Recent Classroom History:
-${historyText}
+${historyText}`;
 
-Return valid JSON now.`;
-
-  const { parsed, modelUsed } = await callOpenRouter({
+  const { parsed, raw, modelUsed } = await callOpenRouter({
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
     temperature: 0.55,
-    maxTokens: 2000,
+    maxTokens: 3000,
     expectJson: true,
   });
 
-  const plainText = [parsed.title, parsed.explanation, parsed.example, parsed.examNote]
+  const payload = parsed || {
+    title: "Teacher Explanation",
+    conceptName: currentSection?.conceptName || topic.title,
+    epistemicLabel: "Teacher Explanation",
+    explanation: raw,
+    example: "",
+    examNote: "",
+    uncertaintyNote: "",
+    closingPrompt: "Feel free to ask another question or click 'I understand, check me' when ready.",
+  };
+
+  const plainText = [payload.title, payload.explanation, payload.example, payload.examNote]
     .filter(Boolean)
     .join("\n\n");
 
-  return { payload: parsed, plainText, modelUsed };
+  return { payload, plainText, modelUsed };
 }
 
 module.exports = {

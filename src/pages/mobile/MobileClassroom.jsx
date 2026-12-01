@@ -12,6 +12,7 @@ import {
   openClassroomSession,
   interactClassroomSession,
   reportClassroomMistake,
+  askClassroomDirect,
   getStudentKey,
   formatSubjectLabel,
 } from "../../utils/classroomApi";
@@ -101,7 +102,53 @@ export default function MobileClassroom() {
   }, [messages.length, actionLoading]);
 
   const runAction = async (action, extra = {}) => {
-    if (!session || actionLoading) return;
+    if (actionLoading) return;
+
+    if (!session && action === "ask_question" && extra.message) {
+      const q = extra.message;
+      setMessages((prev) => [
+        ...prev,
+        { id: `local-stu-${Date.now()}`, role: "student", message_type: "student_question", plain_text: q },
+      ]);
+      setComposerText("");
+      try {
+        setActionLoading(true);
+        setActionError("");
+        const answer = await askClassroomDirect({
+          exam: activeExam,
+          subject,
+          topic: topic?.title || formatSubjectLabel(subject),
+          message: q,
+          history: messages.map((m) => ({
+            role: m.role === "student" ? "user" : "assistant",
+            content: m.plain_text,
+          })),
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `local-ai-${Date.now()}`,
+            role: "teacher",
+            message_type: "explanation",
+            structured_payload: {
+              title: topic?.title || "AI Teacher Response",
+              epistemicLabel: "Teacher Explanation",
+              explanation: answer,
+            },
+            plain_text: answer,
+          },
+        ]);
+      } catch (err) {
+        setActionError(err.message || "Could not reach the AI teacher. Please retry.");
+        setComposerText(q);
+      } finally {
+        setActionLoading(false);
+      }
+      return;
+    }
+
+    if (!session) return;
+
     try {
       setActionLoading(true);
       setActionError("");
@@ -207,24 +254,22 @@ export default function MobileClassroom() {
             <div className="cls-error-banner">
               <span>{initialError}</span>
               <button type="button" onClick={loadClassroom} className="cls-btn cls-btn-outline cls-btn-sm">
-                Retry
+                Retry Lesson
               </button>
             </div>
           )}
 
-          {!initialLoading &&
-            !initialError &&
-            messages.map((msg, idx) => (
-              <ClassroomMessageCard
-                key={msg.id || idx}
-                msg={msg}
-                isLatestActive={idx === messages.length - 1}
-                awaitingAction={awaitingAction}
-                loading={actionLoading}
-                onAction={runAction}
-                onReportMistake={setReportTarget}
-              />
-            ))}
+          {messages.map((msg, idx) => (
+            <ClassroomMessageCard
+              key={msg.id || idx}
+              msg={msg}
+              isLatestActive={idx === messages.length - 1}
+              awaitingAction={awaitingAction}
+              loading={actionLoading}
+              onAction={runAction}
+              onReportMistake={setReportTarget}
+            />
+          ))}
 
           {/* Dedicated Understanding Check Input on Mobile */}
           {!initialLoading && !initialError && awaitingAction === "understanding_answer" && (
@@ -288,99 +333,97 @@ export default function MobileClassroom() {
           <div ref={streamEndRef} />
         </div>
 
-        {/* Sticky Mobile Action Bar + Composer */}
-        {!initialLoading && !initialError && (
-          <div className="cls-dock" style={{ position: "sticky", bottom: 0, zIndex: 35, padding: "12px 14px" }}>
-            {actionError && (
-              <div className="cls-error-banner">
-                <span>{actionError}</span>
-                {lastFailedRequest && (
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={() => runAction(lastFailedRequest.action, lastFailedRequest.extra)}
-                    className="cls-btn cls-btn-outline cls-btn-sm"
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            )}
-
-            {awaitingAction === "student_choice" && (
-              <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
+        {/* Sticky Mobile Action Bar + Composer — always accessible */}
+        <div className="cls-dock" style={{ position: "sticky", bottom: 0, zIndex: 35, padding: "12px 14px" }}>
+          {actionError && (
+            <div className="cls-error-banner">
+              <span>{actionError}</span>
+              {lastFailedRequest && (
                 <button
                   type="button"
                   disabled={actionLoading}
-                  onClick={() => runAction("check_understanding")}
-                  className="cls-btn cls-btn-primary"
-                  style={{ width: "100%" }}
+                  onClick={() => runAction(lastFailedRequest.action, lastFailedRequest.extra)}
+                  className="cls-btn cls-btn-outline cls-btn-sm"
                 >
-                  I understand, check me
+                  Retry
                 </button>
-                <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "2px" }}>
-                  <button type="button" disabled={actionLoading} onClick={() => runAction("explain_again")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                    Explain again
-                  </button>
-                  <button type="button" disabled={actionLoading} onClick={() => runAction("another_example")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                    Another example
-                  </button>
-                  <button type="button" disabled={actionLoading} onClick={() => runAction("simpler")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                    More simply
-                  </button>
-                  <button type="button" disabled={actionLoading} onClick={() => composerRef.current?.focus()} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                    I have a question
-                  </button>
-                  <button type="button" disabled={actionLoading} onClick={() => runAction("explore_further")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                    Explore further
-                  </button>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
+          )}
 
-            {awaitingAction === "next_part" && (
-              <div style={{ marginBottom: "10px" }}>
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  onClick={() => runAction("next_part")}
-                  className="cls-btn cls-btn-primary"
-                  style={{ width: "100%" }}
-                >
-                  Next Part →
-                </button>
-              </div>
-            )}
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (composerText.trim() && !actionLoading) {
-                  runAction("ask_question", { message: composerText.trim() });
-                }
-              }}
-              className="cls-composer-row"
-            >
-              <input
-                ref={composerRef}
-                type="text"
-                value={composerText}
-                onChange={(e) => setComposerText(e.target.value)}
-                placeholder="Ask a question..."
-                disabled={actionLoading}
-                className="cls-composer-input"
-                style={{ minHeight: "42px" }}
-              />
+          {!initialLoading && !initialError && awaitingAction === "student_choice" && (
+            <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
               <button
-                type="submit"
-                disabled={actionLoading || !composerText.trim()}
+                type="button"
+                disabled={actionLoading}
+                onClick={() => runAction("check_understanding")}
                 className="cls-btn cls-btn-primary"
+                style={{ width: "100%" }}
               >
-                Ask
+                I understand, check me
               </button>
-            </form>
-          </div>
-        )}
+              <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "2px" }}>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("explain_again")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                  Explain again
+                </button>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("another_example")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                  Another example
+                </button>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("simpler")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                  More simply
+                </button>
+                <button type="button" disabled={actionLoading} onClick={() => composerRef.current?.focus()} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                  I have a question
+                </button>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("explore_further")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                  Explore further
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!initialLoading && !initialError && awaitingAction === "next_part" && (
+            <div style={{ marginBottom: "10px" }}>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => runAction("next_part")}
+                className="cls-btn cls-btn-primary"
+                style={{ width: "100%" }}
+              >
+                Next Part →
+              </button>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (composerText.trim() && !actionLoading) {
+                runAction("ask_question", { message: composerText.trim() });
+              }
+            }}
+            className="cls-composer-row"
+          >
+            <input
+              ref={composerRef}
+              type="text"
+              value={composerText}
+              onChange={(e) => setComposerText(e.target.value)}
+              placeholder={`Ask about ${topic?.title || "this topic"}...`}
+              disabled={actionLoading}
+              className="cls-composer-input"
+              style={{ minHeight: "42px" }}
+            />
+            <button
+              type="submit"
+              disabled={actionLoading || !composerText.trim()}
+              className="cls-btn cls-btn-primary"
+            >
+              Ask
+            </button>
+          </form>
+        </div>
 
         {/* Compact Topic Navigation Drawer */}
         {drawerOpen && (

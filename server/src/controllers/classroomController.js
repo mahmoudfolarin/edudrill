@@ -54,31 +54,19 @@ async function fetchTopicBundle(topicId) {
 
   const topic = topicRes.rows[0];
 
-  const [subtopicsRes, lessonsRes] = await Promise.all([
-    pool.query(
-      `
-      SELECT id, title, slug, description, subtopic_order
-      FROM subtopics
-      WHERE topic_id = $1 AND is_active = TRUE
-      ORDER BY subtopic_order ASC, id ASC
-      `,
-      [topicId],
-    ),
-    pool.query(
-      `
-      SELECT id, title, slug, content, lesson_order, subtopic_id
-      FROM lessons
-      WHERE topic_id = $1 AND is_active = TRUE
-      ORDER BY lesson_order ASC, id ASC
-      `,
-      [topicId],
-    ),
-  ]);
+  const subtopicsRes = await pool.query(
+    `
+    SELECT id, title, slug, description, subtopic_order
+    FROM subtopics
+    WHERE topic_id = $1 AND is_active = TRUE
+    ORDER BY subtopic_order ASC, id ASC
+    `,
+    [topicId],
+  );
 
   return {
     topic,
     subtopics: subtopicsRes.rows,
-    lessons: lessonsRes.rows,
   };
 }
 
@@ -624,7 +612,7 @@ async function openSession(req, res) {
         return { notFound: true };
       }
 
-      const { topic, subtopics, lessons } = bundle;
+      const { topic, subtopics } = bundle;
       const subjectSlug = subject || topic.subject_slug;
       const subjectName = topic.subject_name;
       const estimatedParts = Math.max(3, Math.min(subtopics.length || 3, 8));
@@ -722,7 +710,6 @@ async function openSession(req, res) {
         subjectName,
         topic,
         subtopics,
-        lessons,
         partIndex: 1,
         totalParts: estimatedParts,
         weakConcepts: [],
@@ -817,7 +804,7 @@ async function interactWithSession(req, res) {
       if (!bundle) {
         return { notFound: true };
       }
-      const { topic, subtopics, lessons } = bundle;
+      const { topic, subtopics } = bundle;
       const currentSection = getLatestTeachingSection(messages);
       const weakConcepts = concepts.filter(
         (c) => c.needs_revision || c.learning_state === "requires_revision" || c.learning_state === "needs_clarification",
@@ -844,7 +831,6 @@ async function interactWithSession(req, res) {
           subjectName: session.subject_name,
           topic,
           subtopics,
-          lessons,
           partIndex: session.current_part_index,
           totalParts: session.total_parts_estimated,
           weakConcepts,
@@ -904,7 +890,6 @@ async function interactWithSession(req, res) {
           subjectName: session.subject_name,
           topic,
           subtopics,
-          lessons,
           partIndex: nextIndex,
           totalParts: Math.max(session.total_parts_estimated, nextIndex),
           weakConcepts,

@@ -179,3 +179,22 @@ export function reportClassroomMistake(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function askClassroomDirect({ exam, subject, topic, message, history = [] }) {
+  const res = await requestJson(
+    "/api/ai-tutor/chat",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        message,
+        exam,
+        subject,
+        topic,
+        generalTutor: false,
+        messages: history.slice(-10),
+      }),
+    },
+    60000,
+  );
+  return res.answer;
+}
