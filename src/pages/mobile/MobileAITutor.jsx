@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
+import MobileSheet from "../../components/mobile/MobileSheet";
 
 function MobileAITutor() {
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject } = useParams();
   const isGeneralTutor = !subject;
 
   const storageKey = isGeneralTutor
@@ -13,8 +14,10 @@ function MobileAITutor() {
   const [currentChatId, setCurrentChatId] = useState(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [lastFailedPrompt, setLastFailedPrompt] = useState("");
   const [showHistory, setShowHistory] = useState(false);
-  
+
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -23,11 +26,13 @@ function MobileAITutor() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [chats, currentChatId]);
+  }, [chats, currentChatId, loading]);
 
   const formatSubjectName = (value) => {
     if (!value) return "";
-    return value.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+    return value
+      .replace(/-/g, " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase());
   };
 
   const saveChats = (updatedChats) => {
@@ -35,25 +40,29 @@ function MobileAITutor() {
     localStorage.setItem(storageKey, JSON.stringify(updatedChats));
   };
 
+  const makeWelcomeChat = () => ({
+    id: crypto.randomUUID(),
+    title: "New Chat",
+    createdAt: new Date().toISOString(),
+    messages: [
+      {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: isGeneralTutor
+          ? `Hello! I am your EduDrill AI Tutor for ${exam.toUpperCase()}. Ask me any question from any subject, or tap one of the quick buttons below to start.`
+          : `Hello! I am your EduDrill AI Tutor for ${formatSubjectName(subject)}. Ask me any question about this topic or tap a starter prompt below.`,
+      },
+    ],
+  });
+
   const createChat = () => {
-    const newChat = {
-      id: crypto.randomUUID(),
-      title: "New Chat",
-      createdAt: new Date().toISOString(),
-      messages: [
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: isGeneralTutor
-            ? "Hello! 👋 I'm your EduDrill AI Tutor. You can ask me questions from any subject you're studying for this examination. What would you like to learn?"
-            : `Hello! 👋 I'm your EduDrill AI Tutor for ${formatSubjectName(subject)}. Ask me anything about this subject and I'll help you understand it.`,
-        },
-      ],
-    };
+    const newChat = makeWelcomeChat();
     const updatedChats = [newChat, ...chats];
     saveChats(updatedChats);
     setCurrentChatId(newChat.id);
     setInput("");
+    setErrorMsg("");
+    setLastFailedPrompt("");
     setShowHistory(false);
   };
 
@@ -68,58 +77,62 @@ function MobileAITutor() {
           return;
         }
       }
-      
-      const newChat = {
-        id: crypto.randomUUID(),
-        title: "New Chat",
-        createdAt: new Date().toISOString(),
-        messages: [
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: isGeneralTutor
-              ? "Hello! 👋 I'm your EduDrill AI Tutor. You can ask me questions from any subject you're studying for this examination. What would you like to learn?"
-              : `Hello! 👋 I'm your EduDrill AI Tutor for ${formatSubjectName(subject)}. Ask me anything about this subject and I'll help you understand it.`,
-          },
-        ],
-      };
+
+      const newChat = makeWelcomeChat();
       setChats([newChat]);
       setCurrentChatId(newChat.id);
       localStorage.setItem(storageKey, JSON.stringify([newChat]));
     } catch (error) {
       console.error("Failed to load AI Tutor chats:", error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   const openChat = (chatId) => {
     setCurrentChatId(chatId);
     setInput("");
+    setErrorMsg("");
+    setLastFailedPrompt("");
     setShowHistory(false);
   };
 
-  const sendMessage = async () => {
-    const message = input.trim();
+  const sendMessage = async (overrideMessage) => {
+    const message = (typeof overrideMessage === "string" ? overrideMessage : input).trim();
     if (!message || loading) return;
 
-    const activeChat = chats.find(chat => chat.id === currentChatId);
+    const activeChat = chats.find((chat) => chat.id === currentChatId);
     if (!activeChat) return;
 
-    const userMessage = { id: crypto.randomUUID(), role: "user", content: message };
-    const messagesWithUser = [...activeChat.messages, userMessage];
+    setErrorMsg("");
+    setLastFailedPrompt("");
 
-    const newTitle = activeChat.title === "New Chat"
-      ? message.length > 35 ? `${message.substring(0, 35)}...` : message
-      : activeChat.title;
+    const isRetrySame =
+      overrideMessage &&
+      activeChat.messages[activeChat.messages.length - 1]?.role === "user" &&
+      activeChat.messages[activeChat.messages.length - 1]?.content === message;
 
-    const chatsWithUserMessage = chats.map(chat => 
-      chat.id !== activeChat.id ? chat : { ...chat, title: newTitle, messages: messagesWithUser }
+    const messagesWithUser = isRetrySame
+      ? activeChat.messages
+      : [...activeChat.messages, { id: crypto.randomUUID(), role: "user", content: message }];
+
+    const newTitle =
+      activeChat.title === "New Chat"
+        ? message.length > 35
+          ? `${message.substring(0, 35)}...`
+          : message
+        : activeChat.title;
+
+    const chatsWithUserMessage = chats.map((chat) =>
+      chat.id !== activeChat.id
+        ? chat
+        : { ...chat, title: newTitle, messages: messagesWithUser }
     );
     saveChats(chatsWithUserMessage);
-    setInput("");
+    if (typeof overrideMessage !== "string") setInput("");
     setLoading(true);
 
     try {
-      const conversationHistory = messagesWithUser.slice(-20).map(item => ({
+      const conversationHistory = messagesWithUser.slice(-20).map((item) => ({
         role: item.role,
         content: item.content,
       }));
@@ -138,25 +151,26 @@ function MobileAITutor() {
 
       const data = await response.json();
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "The AI Tutor could not process your request.");
+        throw new Error(data.message || "The AI Tutor could not answer right now.");
       }
 
-      const assistantMessage = { id: crypto.randomUUID(), role: "assistant", content: data.answer };
-      const chatsWithAssistant = chatsWithUserMessage.map(chat => 
-        chat.id !== activeChat.id ? chat : { ...chat, messages: [...chat.messages, assistantMessage] }
+      const assistantMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: data.answer,
+      };
+      const chatsWithAssistant = chatsWithUserMessage.map((chat) =>
+        chat.id !== activeChat.id
+          ? chat
+          : { ...chat, messages: [...chat.messages, assistantMessage] }
       );
       saveChats(chatsWithAssistant);
     } catch (error) {
       console.error("AI Tutor error:", error);
-      const errorMessage = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: "Sorry, I couldn't connect to the AI Tutor right now. Please make sure the EduDrill server is running and try again.",
-      };
-      const chatsWithError = chatsWithUserMessage.map(chat => 
-        chat.id !== activeChat.id ? chat : { ...chat, messages: [...chat.messages, errorMessage] }
+      setErrorMsg(
+        "We couldn't get a response. Please check your internet connection and try again."
       );
-      saveChats(chatsWithError);
+      setLastFailedPrompt(message);
     } finally {
       setLoading(false);
     }
@@ -169,133 +183,290 @@ function MobileAITutor() {
     }
   };
 
-  const currentChat = chats.find(chat => chat.id === currentChatId);
+  const currentChat = chats.find((chat) => chat.id === currentChatId);
+  const subjectLabel = isGeneralTutor
+    ? `${exam.toUpperCase()} All Subjects`
+    : formatSubjectName(subject);
+
+  const starterPrompts = isGeneralTutor
+    ? [
+        `Explain an important ${exam.toUpperCase()} topic simply`,
+        "Give me a solved step-by-step example",
+        "Test my understanding with 1 question",
+      ]
+    : [
+        `Explain key ${formatSubjectName(subject)} concepts`,
+        `Give me an example in ${formatSubjectName(subject)}`,
+        `Test my understanding in ${formatSubjectName(subject)}`,
+      ];
 
   return (
-    <main style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f8fafc' }}>
-      
+    <main
+      className="m-shell"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100dvh",
+        paddingBottom: "calc(var(--m-nav-height) + env(safe-area-inset-bottom, 0px))",
+      }}
+    >
       {/* HEADER */}
-      <header style={{ padding: '16px', background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', zIndex: 50 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <Link 
-            to={isGeneralTutor ? `/dashboard/${exam}` : `/dashboard/${exam}/subjects/${subject}`}
-            style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}
+      <header className="m-header">
+        <div className="m-header-left">
+          <Link
+            to={
+              isGeneralTutor
+                ? `/dashboard/${exam}`
+                : `/dashboard/${exam}/subjects/${subject}`
+            }
+            className="m-icon-btn"
+            aria-label="Back"
           >
             ←
           </Link>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: '14px', color: '#1e293b', fontWeight: '800' }}>EduDrill AI</span>
-            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }}></span> Online
-            </span>
+          <div className="m-header-title-wrap">
+            <h1 className="m-header-title">AI Tutor</h1>
+            <p className="m-header-subtitle">{subjectLabel}</p>
           </div>
         </div>
-        <button onClick={() => setShowHistory(true)} style={{ background: '#f1f5f9', border: 'none', color: '#1e293b', padding: '8px 16px', borderRadius: '16px', fontWeight: 'bold', fontSize: '12px' }}>
-          History
+        <button
+          type="button"
+          onClick={() => setShowHistory(true)}
+          className="m-btn m-btn-outline m-btn-sm"
+        >
+          Chats ({chats.length})
         </button>
       </header>
 
       {/* CHAT AREA */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          padding: "14px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "12px",
+        }}
+      >
         {currentChat?.messages.map((msg) => (
-          <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '100%' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', maxWidth: '85%' }}>
-              {msg.role === 'assistant' && (
-                <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#123b72', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', flexShrink: 0 }}>
-                  🤖
+          <div
+            key={msg.id}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: msg.role === "user" ? "flex-end" : "flex-start",
+              width: "100%",
+            }}
+          >
+            <div
+              style={{
+                maxWidth: "88%",
+                background: msg.role === "user" ? "#2563EB" : "#FFFFFF",
+                color: msg.role === "user" ? "#FFFFFF" : "#0F172A",
+                border: msg.role === "user" ? "none" : "1px solid #E2E8F0",
+                padding: "12px 14px",
+                borderRadius: "16px",
+                borderBottomRightRadius: msg.role === "user" ? "4px" : "16px",
+                borderBottomLeftRadius: msg.role === "assistant" ? "4px" : "16px",
+                fontSize: "15px",
+                lineHeight: 1.55,
+                whiteSpace: "pre-wrap",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {msg.role === "assistant" && (
+                <div
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    color: "#2563EB",
+                    marginBottom: "4px",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  EduDrill AI Tutor
                 </div>
               )}
-              <div style={{ 
-                background: msg.role === 'user' ? '#123b72' : 'white', 
-                color: msg.role === 'user' ? 'white' : '#1e293b', 
-                padding: '12px 16px', 
-                borderRadius: '16px', 
-                borderBottomRightRadius: msg.role === 'user' ? 4 : 16,
-                borderBottomLeftRadius: msg.role === 'assistant' ? 4 : 16,
-                boxShadow: '0 2px 5px rgba(0,0,0,0.05)',
-                fontSize: '14px',
-                lineHeight: 1.5,
-                wordBreak: 'break-word'
-              }}>
-                {msg.content}
-              </div>
+              {msg.content}
             </div>
           </div>
         ))}
-        {loading && (
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#123b72', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px' }}>🤖</div>
-            <div style={{ background: 'white', padding: '12px 16px', borderRadius: '16px', borderBottomLeftRadius: 4, display: 'flex', gap: '4px' }}>
-              <span style={{ width: 6, height: 6, background: '#cbd5e1', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both' }}></span>
-              <span style={{ width: 6, height: 6, background: '#cbd5e1', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both', animationDelay: '0.2s' }}></span>
-              <span style={{ width: 6, height: 6, background: '#cbd5e1', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both', animationDelay: '0.4s' }}></span>
-            </div>
-          </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
 
-      {/* INPUT AREA */}
-      <div style={{ padding: '12px 16px', background: 'white', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Ask me anything..."
-          style={{ flex: 1, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '20px', padding: '12px 16px', fontSize: '14px', outline: 'none', resize: 'none', maxHeight: '100px', fontFamily: 'inherit' }}
-          rows={1}
-          disabled={loading}
-        />
-        <button 
-          onClick={sendMessage}
-          disabled={loading || !input.trim()}
-          style={{ width: 44, height: 44, borderRadius: '50%', background: loading || !input.trim() ? '#e2e8f0' : '#123b72', color: 'white', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-        >
-          ➤
-        </button>
-      </div>
-
-      <style>{`
-        @keyframes bounce {
-          0%, 80%, 100% { transform: scale(0); }
-          40% { transform: scale(1); }
-        }
-      `}</style>
-
-      {/* HISTORY OVERLAY */}
-      {showHistory && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)' }} onClick={() => setShowHistory(false)}></div>
-          <div style={{ background: 'white', marginTop: 'auto', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', height: '80vh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-            <div style={{ padding: '24px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800' }}>Chat History</h3>
-              <button onClick={() => setShowHistory(false)} style={{ background: 'transparent', border: 'none', fontSize: '24px', color: '#64748b' }}>×</button>
-            </div>
-            
-            <div style={{ padding: '16px' }}>
-              <button onClick={createChat} style={{ width: '100%', background: '#f0f9ff', color: '#123b72', border: '2px dashed #bae6fd', padding: '16px', borderRadius: '16px', fontWeight: 'bold', fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '18px' }}>+</span> New Chat
-              </button>
-            </div>
-
-            <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {chats.map(chat => (
+        {/* Quick Starter Prompts when fresh */}
+        {currentChat && currentChat.messages.length <= 1 && !loading ? (
+          <div style={{ display: "grid", gap: "8px", marginTop: "4px" }}>
+            <span className="m-support" style={{ fontWeight: 700 }}>
+              Suggested questions to get started:
+            </span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {starterPrompts.map((prompt) => (
                 <button
-                  key={chat.id}
-                  onClick={() => openChat(chat.id)}
-                  style={{ background: chat.id === currentChatId ? '#123b72' : 'white', color: chat.id === currentChatId ? 'white' : '#1e293b', border: `1px solid ${chat.id === currentChatId ? '#123b72' : '#e2e8f0'}`, padding: '16px', borderRadius: '16px', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px' }}
+                  key={prompt}
+                  type="button"
+                  onClick={() => sendMessage(prompt)}
+                  className="m-btn m-btn-secondary m-btn-sm"
+                  style={{ textAlign: "left", justifyContent: "flex-start" }}
                 >
-                  <span style={{ fontSize: '16px' }}>💬</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: '600', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{chat.title}</div>
-                    <div style={{ fontSize: '11px', color: chat.id === currentChatId ? '#bae6fd' : '#94a3b8', marginTop: '4px' }}>{new Date(chat.createdAt).toLocaleDateString()}</div>
-                  </div>
+                  {prompt}
                 </button>
               ))}
             </div>
           </div>
+        ) : null}
+
+        {loading && (
+          <div
+            className="m-card"
+            style={{
+              maxWidth: "85%",
+              padding: "12px 14px",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+            }}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="cls-pulse-dot" />
+            <span className="m-body" style={{ fontSize: "14px" }}>
+              Your tutor is preparing a reply...
+            </span>
+          </div>
+        )}
+
+        {errorMsg ? (
+          <div className="m-alert m-alert-error" style={{ display: "grid", gap: "10px" }}>
+            <span>{errorMsg}</span>
+            {lastFailedPrompt ? (
+              <button
+                type="button"
+                onClick={() => sendMessage(lastFailedPrompt)}
+                className="m-btn m-btn-danger m-btn-sm"
+              >
+                Try Again
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* COMPOSER AREA */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendMessage();
+        }}
+        style={{
+          padding: "10px 12px",
+          background: "#FFFFFF",
+          borderTop: "1px solid #E2E8F0",
+          display: "flex",
+          gap: "8px",
+          alignItems: "flex-end",
+          flexShrink: 0,
+        }}
+      >
+        <label
+          htmlFor="m-ai-tutor-input"
+          style={{
+            position: "absolute",
+            width: 1,
+            height: 1,
+            overflow: "hidden",
+            clip: "rect(0 0 0 0)",
+          }}
+        >
+          Ask a question
+        </label>
+        <textarea
+          id="m-ai-tutor-input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Type any question here..."
+          className="m-input"
+          style={{
+            flex: 1,
+            minHeight: "46px",
+            maxHeight: "110px",
+            resize: "none",
+            padding: "11px 14px",
+          }}
+          rows={1}
+          disabled={loading}
+        />
+        <button
+          type="submit"
+          disabled={loading || !input.trim()}
+          className="m-btn m-btn-primary m-btn-sm"
+          style={{ minWidth: "68px", height: "46px", flexShrink: 0 }}
+        >
+          Send
+        </button>
+      </form>
+
+      {/* CHAT HISTORY SHEET */}
+      <MobileSheet
+        open={showHistory}
+        onClose={() => setShowHistory(false)}
+        title="Your Conversations"
+      >
+        <div style={{ display: "grid", gap: "12px" }}>
+          <button
+            type="button"
+            onClick={createChat}
+            className="m-btn m-btn-primary m-btn-full"
+          >
+            + Start New Chat
+          </button>
+
+          <div style={{ display: "grid", gap: "8px" }}>
+            {chats.map((chat) => (
+              <button
+                key={chat.id}
+                type="button"
+                onClick={() => openChat(chat.id)}
+                className="m-card m-card-interactive"
+                style={{
+                  padding: "14px",
+                  background: chat.id === currentChatId ? "#EFF6FF" : "#FFFFFF",
+                  borderColor: chat.id === currentChatId ? "#2563EB" : "#E2E8F0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: "14px",
+                      color: "#0B2144",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {chat.title}
+                  </div>
+                  <div className="m-support">
+                    {new Date(chat.createdAt).toLocaleDateString()} &middot;{" "}
+                    {chat.messages?.length || 0} messages
+                  </div>
+                </div>
+                {chat.id === currentChatId ? (
+                  <span className="m-badge m-badge-blue">Open</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
+      </MobileSheet>
     </main>
   );
 }

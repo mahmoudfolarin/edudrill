@@ -27,6 +27,8 @@ import Bookmarks from "./pages/Bookmarks"
 import Performance from "./pages/Performance"
 import ErrorBoundary from "./components/ErrorBoundary"
 import UserHeader from "./components/UserHeader"
+import MobileBottomNav from "./components/mobile/MobileBottomNav"
+import MobileProfile from "./pages/mobile/MobileProfile"
 
 export default function DesktopApp() {
   const location = useLocation()
@@ -75,6 +77,8 @@ export default function DesktopApp() {
           <Route path="/dashboard/:exam/ai-tutor" element={<AITutor />} />
           <Route path="/dashboard/:exam/subjects/:subject/ai-tutor" element={<AITutor />} />
           <Route path="/dashboard/:exam/subjects/:subject/ai-tutor/history" element={<AITutorHistory />} />
+          <Route path="/profile" element={<MobileProfile />} />
+          <Route path="/dashboard/:exam/profile" element={<MobileProfile />} />
 
           {/* Security: Reject any admin route in desktop build and redirect home */}
           <Route path="/admin" element={<Navigate to="/" replace />} />
@@ -83,6 +87,7 @@ export default function DesktopApp() {
           <Route path="*" element={<Home />} />
         </Routes>
       </div>
+      <MobileBottomNav />
     </div>
   )
 }

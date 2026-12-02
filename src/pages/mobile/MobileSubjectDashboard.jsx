@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import MobileHeader from "../../components/mobile/MobileHeader";
 
 const subjectNames = {
   "english-language": "English Language",
@@ -20,141 +21,151 @@ const subjectNames = {
 };
 
 function MobileSubjectDashboard() {
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject = "" } = useParams();
 
-  const subjectName = subjectNames[subject] || subject?.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  const subjectName =
+    subjectNames[subject] ||
+    subject
+      .split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
 
   const features = [
     {
-      icon: "📚",
-      title: "Learn",
-      subtitle: "Interactive AI Classroom",
-      description: "Learn step by step with your private AI teacher and check understanding.",
+      badge: "Recommended",
+      title: "Learn Topics (AI Classroom)",
+      description: "Your AI teacher explains each topic bit by bit and checks if you understand.",
       path: `/dashboard/${exam}/subjects/${subject}/learn`,
-      color: "#123b72",
-      bg: "#f0f9ff"
+      accent: "#2563EB",
+      bg: "#EFF6FF",
     },
     {
-      icon: "🔖",
-      title: "Bookmarks",
-      subtitle: "Keep what matters",
-      description: "Save important questions and topics.",
-      path: `/dashboard/${exam}/subjects/${subject}/bookmarks`,
-      color: "#0ea5e9",
-      bg: "#e0f2fe"
+      badge: "Questions",
+      title: "Practice This Subject",
+      description: "Answer practice questions at your own pace with helpful answers.",
+      path: `/dashboard/${exam}/practice?subject=${subject}`,
+      accent: "#0B2144",
+      bg: "#EFF6FF",
     },
     {
-      icon: "📊",
-      title: "Performance",
-      subtitle: "Know your progress",
-      description: "Track your scores and accuracy.",
-      path: `/dashboard/${exam}/subjects/${subject}/performance`,
-      color: "#10b981",
-      bg: "#d1fae5"
-    },
-    {
-      icon: "🤖",
-      title: "AI Tutor",
-      subtitle: "Your study assistant",
-      description: "Ask questions and get explanations.",
+      badge: "Tutor",
+      title: "Ask AI Tutor",
+      description: "Ask any question about this subject and get simple explanations.",
       path: `/dashboard/${exam}/subjects/${subject}/ai-tutor`,
-      color: "#8b5cf6",
-      bg: "#ede9fe"
+      accent: "#2563EB",
+      bg: "#EFF6FF",
+    },
+    {
+      badge: "Saved",
+      title: "Saved Bookmarks",
+      description: "Open lessons you saved earlier for quick revision.",
+      path: `/dashboard/${exam}/subjects/${subject}/bookmarks`,
+      accent: "#0B2144",
+      bg: "#F8FAFC",
+    },
+    {
+      badge: "Scores",
+      title: "My Subject Scores",
+      description: "Check your past practice results and progress.",
+      path: `/dashboard/${exam}/subjects/${subject}/performance`,
+      accent: "#15803D",
+      bg: "#F0FDF4",
     },
   ];
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '100px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to={`/dashboard/${exam}/subjects`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-          ←
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>{exam?.toUpperCase()} Prep</strong>
-        </div>
-        <div style={{ width: '24px' }} />
-      </header>
+    <main className="m-shell m-shell-with-nav">
+      <MobileHeader
+        title={subjectName}
+        subtitle={`${exam.toUpperCase()} Subject`}
+        backTo={`/dashboard/${exam}/subjects`}
+        backLabel="Back to Subjects"
+      />
 
-      {/* HERO SECTION */}
-      <div style={{ padding: '32px 24px', background: 'linear-gradient(135deg, #123b72 0%, #1e40af 100%)', color: 'white', borderRadius: '0 0 32px 32px', boxShadow: '0 10px 30px rgba(18, 59, 114, 0.2)', marginBottom: '32px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-20%', right: '-10%', width: '150px', height: '150px', background: 'rgba(255,255,255,0.05)', borderRadius: '50%' }}></div>
-        <div style={{ position: 'absolute', bottom: '-20%', left: '-10%', width: '100px', height: '100px', background: 'rgba(255,255,255,0.05)', borderRadius: '50%' }}></div>
-        
-        <div style={{ position: 'relative', zIndex: 1 }}>
-          <div style={{ display: 'inline-block', background: 'rgba(255,255,255,0.2)', padding: '6px 12px', borderRadius: '20px', fontSize: '10px', fontWeight: '800', letterSpacing: '1px', marginBottom: '16px' }}>
-            SUBJECT WORKSPACE
-          </div>
-          <h1 style={{ fontSize: '32px', margin: '0 0 8px 0', fontWeight: '800', lineHeight: 1.2 }}>{subjectName}</h1>
-          <p style={{ fontSize: '14px', margin: 0, opacity: 0.9, lineHeight: 1.5 }}>
-            Master this subject, practice confidently and track your progress.
-          </p>
-        </div>
-      </div>
-
-      <div style={{ padding: '0 16px' }}>
-        
-        <h2 style={{ fontSize: '18px', color: '#1e293b', fontWeight: '800', marginBottom: '16px' }}>How do you want to study?</h2>
-        
-        {/* FEATURES GRID */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', marginBottom: '32px' }}>
-          {features.map((feature, idx) => (
-            <Link 
-              key={idx} 
-              to={feature.path}
-              style={{
-                background: 'white',
-                padding: '20px',
-                borderRadius: '20px',
-                textDecoration: 'none',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '16px',
-                boxShadow: '0 4px 10px rgba(0,0,0,0.02)',
-                border: '1px solid #f1f5f9'
-              }}
-            >
-              <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: feature.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', flexShrink: 0 }}>
-                {feature.icon}
-              </div>
-              <div style={{ flex: 1 }}>
-                <span style={{ fontSize: '12px', color: feature.color, fontWeight: '700', textTransform: 'uppercase' }}>{feature.subtitle}</span>
-                <h3 style={{ margin: '4px 0 6px 0', fontSize: '18px', color: '#1e293b', fontWeight: '800' }}>{feature.title}</h3>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748b', lineHeight: 1.4 }}>{feature.description}</p>
-              </div>
-              <div style={{ color: '#cbd5e1', fontWeight: 'bold', fontSize: '20px', alignSelf: 'center' }}>
-                →
-              </div>
-            </Link>
-          ))}
-        </div>
-
-      </div>
-
-      {/* FIXED BOTTOM ACTION */}
-      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', padding: '16px', borderTop: '1px solid #e2e8f0', zIndex: 40 }}>
-        <Link 
-          to={`/dashboard/${exam}/practice?subject=${subject}`}
+      <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+        {/* Clean Subject Banner */}
+        <section
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '12px',
-            background: '#123b72',
-            color: 'white',
-            textDecoration: 'none',
-            padding: '16px',
-            borderRadius: '16px',
-            fontWeight: '800',
-            fontSize: '16px',
-            boxShadow: '0 8px 20px rgba(18, 59, 114, 0.2)'
+            background: "#0B2144",
+            color: "#FFFFFF",
+            borderRadius: "18px",
+            padding: "18px",
+            display: "grid",
+            gap: "12px",
           }}
         >
-          <span>⚡</span> Quick Practice
-        </Link>
-      </div>
+          <div>
+            <span
+              style={{
+                display: "inline-block",
+                background: "rgba(96, 165, 250, 0.2)",
+                color: "#DBEAFE",
+                padding: "4px 10px",
+                borderRadius: "999px",
+                fontSize: "11px",
+                fontWeight: 800,
+                marginBottom: "8px",
+              }}
+            >
+              {exam.toUpperCase()} PREPARATION
+            </span>
+            <h2 style={{ margin: "0 0 4px 0", fontSize: "22px", fontWeight: 800, color: "#FFFFFF" }}>
+              {subjectName}
+            </h2>
+            <p style={{ margin: 0, fontSize: "14px", color: "#CBD5E1" }}>
+              Choose how you want to study today.
+            </p>
+          </div>
 
+          <Link
+            to={`/dashboard/${exam}/subjects/${subject}/learn`}
+            className="m-btn m-btn-primary m-btn-full"
+          >
+            Start Learning Topics →
+          </Link>
+        </section>
+
+        {/* Study Options */}
+        <section style={{ display: "grid", gap: "10px" }}>
+          <h2 className="m-h2">Study Options</h2>
+          {features.map((feature) => (
+            <Link
+              key={feature.title}
+              to={feature.path}
+              className="m-card m-card-interactive"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "14px",
+                textDecoration: "none",
+                padding: "14px",
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    color: feature.accent,
+                    display: "block",
+                    marginBottom: "3px",
+                  }}
+                >
+                  {feature.badge}
+                </span>
+                <h3 className="m-h3" style={{ color: "#0B2144", marginBottom: "2px" }}>
+                  {feature.title}
+                </h3>
+                <p className="m-support">{feature.description}</p>
+              </div>
+              <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px", flexShrink: 0 }}>
+                →
+              </span>
+            </Link>
+          ))}
+        </section>
+      </div>
     </main>
   );
 }

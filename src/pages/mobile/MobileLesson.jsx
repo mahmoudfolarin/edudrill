@@ -119,21 +119,26 @@ function MobileLesson() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc' }}>
-        <div style={{ fontSize: '48px', animation: 'bounce 1s infinite' }}>📖</div>
-        <h2 style={{ marginTop: '16px', color: '#1e293b' }}>Preparing lesson...</h2>
-        <style>{`@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }`}</style>
-      </div>
+      <main className="m-shell" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="m-card" style={{ textAlign: 'center', maxWidth: '340px' }}>
+          <h2 className="m-h2" style={{ marginBottom: '6px' }}>Loading lesson...</h2>
+          <p className="m-support">Please wait while we open this lesson for you.</p>
+        </div>
+      </main>
     );
   }
 
   if (error || !lesson) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc', padding: '24px' }}>
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚠️</div>
-        <h2 style={{ color: '#991b1b', margin: '0 0 8px 0' }}>Lesson not found</h2>
-        <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ marginTop: '16px', background: '#123b72', color: 'white', padding: '12px 24px', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold' }}>Back to Topic</Link>
-      </div>
+      <main className="m-shell" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="m-card" style={{ textAlign: 'center', maxWidth: '360px', display: 'grid', gap: '12px' }}>
+          <h2 className="m-h2" style={{ color: '#991b1b' }}>Lesson unavailable</h2>
+          <p className="m-body">We could not load this lesson right now. Please check your internet connection and try again.</p>
+          <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} className="m-btn m-btn-primary m-btn-full">
+            Back to Topic
+          </Link>
+        </div>
+      </main>
     );
   }
 
@@ -142,36 +147,47 @@ function MobileLesson() {
   const nextLesson = currentIndex >= 0 && currentIndex < topicLessons.length - 1 ? topicLessons[currentIndex + 1] : null;
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '100px' }}>
+    <main className="m-shell" style={{ paddingBottom: '48px' }}>
       
       {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', borderBottom: '1px solid #f1f5f9' }}>
+      <header className="m-header" style={{ flexDirection: 'column', alignItems: 'stretch', padding: 0, gap: 0 }}>
         <div style={{ height: '4px', background: '#e2e8f0', width: '100%' }}>
-          <div style={{ height: '100%', width: completed ? '100%' : '50%', background: '#10b981', transition: 'width 0.3s ease' }}></div>
+          <div style={{ height: '100%', width: completed ? '100%' : '50%', background: '#15803d', transition: 'width 0.3s ease' }} />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
-          <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', minHeight: '52px', gap: '10px' }}>
+          <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} className="m-icon-btn" aria-label="Back to topic">
             ←
           </Link>
-          <div style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>
+          <div style={{ fontSize: '15px', fontWeight: '700', color: '#0B2144', textAlign: 'center', flex: 1 }}>
             Lesson {lesson.lesson_order}
           </div>
-          <button onClick={toggleBookmark} style={{ background: 'transparent', border: 'none', fontSize: '20px', color: isBookmarked ? '#123b72' : '#cbd5e1' }}>
-            {isBookmarked ? '🔖' : '📑'}
+          <button
+            type="button"
+            onClick={toggleBookmark}
+            className="m-icon-btn"
+            aria-label={isBookmarked ? "Remove bookmark" : "Save bookmark"}
+            style={{ color: isBookmarked ? '#2563eb' : '#475569', borderColor: isBookmarked ? '#bfdbfe' : '#e2e8f0' }}
+          >
+            {isBookmarked ? 'Saved' : 'Save'}
           </button>
         </div>
       </header>
 
       {/* CONTENT */}
-      <div style={{ padding: '24px 16px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: '800', color: '#1e293b', marginBottom: '8px', lineHeight: 1.3 }}>
-          {lesson.title}
-        </h1>
-        <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '24px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ background: '#f1f5f9', padding: '4px 8px', borderRadius: '4px' }}>{lesson.topic_title}</span>
+      <div className="m-container" style={{ display: 'grid', gap: '18px' }}>
+        <div>
+          <span className="m-badge m-badge-slate" style={{ marginBottom: '8px' }}>
+            {lesson.topic_title}
+          </span>
+          <h1 className="m-h1">
+            {lesson.title}
+          </h1>
         </div>
 
-        <div style={{ background: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 6px rgba(0,0,0,0.02)', border: '1px solid #f1f5f9', fontSize: '15px', lineHeight: 1.6, color: '#334155' }} dangerouslySetInnerHTML={{ __html: lesson.content || "Content not available." }} />
+        <article
+          className="m-card m-prose"
+          dangerouslySetInnerHTML={{ __html: lesson.content || "Content not available." }}
+        />
 
         {/* COMPLETION AREA */}
         <div style={{ background: completed ? '#d1fae5' : '#123b72', color: completed ? '#065f46' : 'white', borderRadius: '16px', padding: '24px', marginTop: '32px', textAlign: 'center', transition: 'all 0.3s ease' }}>

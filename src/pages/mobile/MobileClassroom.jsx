@@ -71,7 +71,7 @@ export default function MobileClassroom() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     try {
       const sessionRes = await openClassroomSession({
@@ -207,34 +207,40 @@ export default function MobileClassroom() {
   return (
     <main className="cls-mobile-shell">
       {/* Compact Sticky Mobile Header */}
-      <header className="cls-mobile-header">
-        <Link to={`/dashboard/${activeExam}/subjects/${subject}/learn`} className="cls-back-btn">
-          ←
-        </Link>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <strong style={{ display: "block", fontSize: "14px", color: "#0B2144", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {topic?.title || session?.topic_title || subjectName}
-          </strong>
-          <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 600 }}>
-            {activeExam.toUpperCase()} · Part {session?.current_part_index || 1}
-          </span>
+      <header className="m-header">
+        <div className="m-header-left">
+          <Link
+            to={`/dashboard/${activeExam}/subjects/${subject}/learn`}
+            className="m-icon-btn"
+            aria-label="Back to topics"
+          >
+            ←
+          </Link>
+          <div className="m-header-title-wrap">
+            <h1 className="m-header-title">{topic?.title || session?.topic_title || subjectName}</h1>
+            <p className="m-header-subtitle">
+              {activeExam.toUpperCase()} &middot; Part {session?.current_part_index || 1}
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setProgressOpen(true)}
-          className="cls-btn cls-btn-outline cls-btn-sm"
-          aria-label="Concepts and progress"
-        >
-          Progress
-        </button>
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="cls-btn cls-btn-outline cls-btn-sm"
-          aria-label="Open topics drawer"
-        >
-          Topics
-        </button>
+        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => setProgressOpen(true)}
+            className="m-btn m-btn-outline m-btn-sm"
+            aria-label="View lesson progress"
+          >
+            Progress
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="m-btn m-btn-outline m-btn-sm"
+            aria-label="Switch topic"
+          >
+            Topics
+          </button>
+        </div>
       </header>
 
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
@@ -250,17 +256,64 @@ export default function MobileClassroom() {
             <div className="cls-card">
               <div className="cls-thinking-bar">
                 <span className="cls-pulse-dot" />
-                Teacher is thinking...
+                Your teacher is preparing an explanation...
               </div>
             </div>
           )}
 
           {!initialLoading && initialError && (
-            <div className="cls-error-banner">
-              <span>{initialError}</span>
-              <button type="button" onClick={loadClassroom} className="cls-btn cls-btn-outline cls-btn-sm">
-                Retry Lesson
+            <div className="m-alert m-alert-error" style={{ display: "grid", gap: "10px" }}>
+              <span>We could not load this lesson right now. Please check your internet connection and try again.</span>
+              <button type="button" onClick={loadClassroom} className="m-btn m-btn-danger m-btn-sm m-btn-full">
+                Try Again
               </button>
+            </div>
+          )}
+
+          {!initialLoading && !initialError && messages.length === 0 && (
+            <div className="m-card" style={{ display: "grid", gap: "12px" }}>
+              <div>
+                <h2 className="m-h3" style={{ color: "#0B2144", marginBottom: "4px" }}>
+                  Welcome to {topic?.title || subjectName}
+                </h2>
+                <p className="m-body">
+                  Tap any option below or type your question to start learning with your AI Teacher.
+                </p>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => runAction("ask_question", { message: "Explain this topic from the beginning" })}
+                  className="m-btn m-btn-primary m-btn-sm"
+                >
+                  Explain this topic
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => runAction("another_example")}
+                  className="m-btn m-btn-outline m-btn-sm"
+                >
+                  Give me an example
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => runAction("simpler")}
+                  className="m-btn m-btn-outline m-btn-sm"
+                >
+                  Simplify explanation
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => runAction("check_understanding")}
+                  className="m-btn m-btn-outline m-btn-sm"
+                >
+                  Test my understanding
+                </button>
+              </div>
             </div>
           )}
 
@@ -331,7 +384,7 @@ export default function MobileClassroom() {
           {actionLoading && (
             <div className="cls-thinking-bar">
               <span className="cls-pulse-dot" />
-              Teacher is thinking...
+              Your teacher is preparing an explanation...
             </div>
           )}
 
@@ -339,7 +392,15 @@ export default function MobileClassroom() {
         </div>
 
         {/* Sticky Mobile Action Bar + Composer — always accessible */}
-        <div className="cls-dock" style={{ position: "sticky", bottom: 0, zIndex: 35, padding: "12px 14px" }}>
+        <div
+          className="cls-dock"
+          style={{
+            position: "sticky",
+            bottom: 0,
+            zIndex: 35,
+            padding: "12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 14px",
+          }}
+        >
           {actionError && (
             <div className="cls-error-banner">
               <span>{actionError}</span>
@@ -348,9 +409,9 @@ export default function MobileClassroom() {
                   type="button"
                   disabled={actionLoading}
                   onClick={() => runAction(lastFailedRequest.action, lastFailedRequest.extra)}
-                  className="cls-btn cls-btn-outline cls-btn-sm"
+                  className="m-btn m-btn-outline m-btn-sm"
                 >
-                  Retry
+                  Try Again
                 </button>
               )}
             </div>
@@ -362,25 +423,24 @@ export default function MobileClassroom() {
                 type="button"
                 disabled={actionLoading}
                 onClick={() => runAction("check_understanding")}
-                className="cls-btn cls-btn-primary"
-                style={{ width: "100%" }}
+                className="m-btn m-btn-primary m-btn-full"
               >
                 I understand, check me
               </button>
               <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "2px" }}>
-                <button type="button" disabled={actionLoading} onClick={() => runAction("explain_again")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("explain_again")} className="m-btn m-btn-outline m-btn-sm" style={{ flexShrink: 0 }}>
                   Explain again
                 </button>
-                <button type="button" disabled={actionLoading} onClick={() => runAction("another_example")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                  Another example
+                <button type="button" disabled={actionLoading} onClick={() => runAction("another_example")} className="m-btn m-btn-outline m-btn-sm" style={{ flexShrink: 0 }}>
+                  Give me an example
                 </button>
-                <button type="button" disabled={actionLoading} onClick={() => runAction("simpler")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
-                  More simply
+                <button type="button" disabled={actionLoading} onClick={() => runAction("simpler")} className="m-btn m-btn-outline m-btn-sm" style={{ flexShrink: 0 }}>
+                  Explain more simply
                 </button>
-                <button type="button" disabled={actionLoading} onClick={() => composerRef.current?.focus()} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                <button type="button" disabled={actionLoading} onClick={() => composerRef.current?.focus()} className="m-btn m-btn-outline m-btn-sm" style={{ flexShrink: 0 }}>
                   I have a question
                 </button>
-                <button type="button" disabled={actionLoading} onClick={() => runAction("explore_further")} className="cls-btn cls-btn-outline cls-btn-sm" style={{ flexShrink: 0 }}>
+                <button type="button" disabled={actionLoading} onClick={() => runAction("explore_further")} className="m-btn m-btn-outline m-btn-sm" style={{ flexShrink: 0 }}>
                   Explore further
                 </button>
               </div>
@@ -393,8 +453,7 @@ export default function MobileClassroom() {
                 type="button"
                 disabled={actionLoading}
                 onClick={() => runAction("next_part")}
-                className="cls-btn cls-btn-primary"
-                style={{ width: "100%" }}
+                className="m-btn m-btn-primary m-btn-full"
               >
                 Next Part →
               </button>
@@ -416,14 +475,16 @@ export default function MobileClassroom() {
               value={composerText}
               onChange={(e) => setComposerText(e.target.value)}
               placeholder={`Ask about ${topic?.title || "this topic"}...`}
+              aria-label={`Ask a question about ${topic?.title || "this topic"}`}
               disabled={actionLoading}
-              className="cls-composer-input"
-              style={{ minHeight: "42px" }}
+              className="m-input"
+              style={{ flex: 1, minWidth: 0 }}
             />
             <button
               type="submit"
               disabled={actionLoading || !composerText.trim()}
-              className="cls-btn cls-btn-primary"
+              className="m-btn m-btn-primary m-btn-sm"
+              style={{ flexShrink: 0 }}
             >
               Ask
             </button>

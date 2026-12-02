@@ -5,6 +5,7 @@ import Calculator from "../../components/Calculator";
 import Dictionary from "../../components/Dictionary";
 import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../../components/ActivationLock";
 import { FaLock } from "react-icons/fa";
+import { MobileLockSheet, MobileConfirmSheet } from "../../components/mobile/MobileSheet";
 
 function MobileExamPractice() {
   const { exam } = useParams();
@@ -35,6 +36,10 @@ function MobileExamPractice() {
   const [showDictionary, setShowDictionary] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [showMobileNav, setShowMobileNav] = useState(false);
+  const [setupNotice, setSetupNotice] = useState("");
+  const [lockedSubject, setLockedSubject] = useState(null);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [showTimeoutSheet, setShowTimeoutSheet] = useState(false);
   
   const [selectedLitTexts, setSelectedLitTexts] = useState([]);
 
@@ -198,14 +203,15 @@ function MobileExamPractice() {
   };
 
   const handleNextToConfig = (forceSubject = null) => {
+    setSetupNotice("");
     let subjectsToUse = forceSubject ? [forceSubject] : selectedSubjects;
     if (!forceSubject) {
       if (isJamb && subjectsToUse.length !== 4) {
-        alert("Please select exactly 4 subjects (including Use of English) for full JAMB practice.");
+        setSetupNotice(`Please pick ${4 - subjectsToUse.length} more subject(s) — JAMB requires 4 subjects (Use of English + 3 others).`);
         return;
       }
       if (!isJamb && subjectsToUse.length === 0) {
-        alert("Please select a subject to practice.");
+        setSetupNotice("Please tap a subject below before continuing.");
         return;
       }
     } else {
@@ -214,7 +220,7 @@ function MobileExamPractice() {
              subjectsToUse = [compulsorySubject, forceSubject];
           }
           if (subjectsToUse.length !== 4) {
-             alert("For JAMB, please select 3 other subjects before continuing.");
+             setSetupNotice("For JAMB, please select 3 other subjects before continuing.");
              return;
           }
        }
@@ -277,7 +283,7 @@ function MobileExamPractice() {
     }
     
     if (generated.length === 0) {
-      alert("No questions found for the selected subject(s).");
+      setSetupNotice("No questions were found for the selected subject(s). Please choose another subject.");
       setIsLoading(false);
       return;
     }
@@ -327,9 +333,7 @@ function MobileExamPractice() {
         const timerId = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
         return () => clearInterval(timerId);
       } else if (timeLeft === 0 && questions.length > 0) {
-        alert("Time is up! Your practice session has ended.");
-         
-        setIsPracticing(false);
+        setShowTimeoutSheet(true);
       }
     }
   }, [isPracticing, timeLeft, questions]);
@@ -372,51 +376,56 @@ function MobileExamPractice() {
     }
 
     return (
-      <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
+      <main className="m-shell" style={{ paddingBottom: '100px' }}>
         <style>{customStyles}</style>
         
         {/* Top Navbar */}
-        <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-          <Link to={`/dashboard/${exam}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-            ←
-          </Link>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
-            <strong style={{ color: '#1e293b', fontSize: '16px' }}>Setup Practice</strong>
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={`/dashboard/${exam}`} className="m-icon-btn" aria-label="Back to Home">
+              ←
+            </Link>
+            <div className="m-header-title-wrap">
+              <h1 className="m-header-title">Setup Practice</h1>
+              <p className="m-header-subtitle">{exam?.toUpperCase()} &middot; Step 1</p>
+            </div>
           </div>
-          <div style={{ width: '24px' }} /> {/* Spacer */}
+          {isJamb ? (
+            <span className="m-badge m-badge-blue">{selectedSubjects.length}/4</span>
+          ) : null}
         </header>
 
-        <div style={{ padding: '24px 16px' }}>
-          
-          <div style={{ marginBottom: '24px', textAlign: 'center' }}>
-            <h1 style={{ fontSize: '24px', color: '#1e293b', marginBottom: '8px', fontWeight: '800' }}>Select Subjects</h1>
-            <p style={{ fontSize: '14px', color: '#64748b', lineHeight: '1.5' }}>
+        <div className="m-container" style={{ display: 'grid', gap: '14px' }}>
+          <div>
+            <h2 className="m-h2" style={{ marginBottom: '4px' }}>Select Subjects</h2>
+            <p className="m-support">
               {isJamb 
-                ? "Select 3 subjects (Use of English is pre-selected)." 
-                : "Select the subject you want to master."}
+                ? "Pick 3 subjects alongside Use of English (already added)." 
+                : "Tap the subject you want to practice."}
             </p>
           </div>
+
+          {setupNotice ? (
+            <div className="m-alert m-alert-error" role="alert">
+              {setupNotice}
+            </div>
+          ) : null}
           
-          <div style={{ marginBottom: '24px' }}>
+          <div>
+            <label htmlFor="m-ep-search" className="m-label">
+              Find subject
+            </label>
             <input 
-              type="text" 
+              id="m-ep-search"
+              type="search" 
               placeholder="Search subjects..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '16px',
-                borderRadius: '16px',
-                border: '2px solid #e2e8f0',
-                fontSize: '16px',
-                outline: 'none',
-                background: 'white'
-              }}
+              className="m-input"
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '40px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {subjectsList
               .filter(sub => isJamb ? sub.id !== 'english-language' : sub.id !== 'use-of-english')
               .filter(sub => sub.name.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -427,60 +436,70 @@ function MobileExamPractice() {
               return (
                 <button 
                   key={sub.id}
+                  type="button"
                   onClick={() => {
+                    setSetupNotice("");
                     if (!isAllowed) {
-                      alert("Not yet Activated. Please activate to unlock this subject.");
+                      setLockedSubject(sub.name);
                       return;
                     }
-                    handleSubjectToggle(sub.id)
+                    handleSubjectToggle(sub.id);
                   }}
                   style={{ 
-                    padding: '16px', 
-                    border: `2px solid ${isSelected ? '#123b72' : '#e2e8f0'}`,
-                    background: !isAllowed ? '#f1f5f9' : isSelected ? '#f0f9ff' : 'white',
-                    color: !isAllowed ? '#94a3b8' : '#1e293b',
-                    borderRadius: '16px',
+                    padding: '14px 16px', 
+                    border: `2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}`,
+                    background: !isAllowed ? '#F8FAFC' : isSelected ? '#EFF6FF' : '#FFFFFF',
+                    color: !isAllowed ? '#64748B' : '#0F172A',
+                    borderRadius: '14px',
                     textAlign: 'left',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    minHeight: '64px',
-                    opacity: !isAllowed ? 0.7 : 1
+                    gap: '12px',
+                    minHeight: '60px',
+                    width: '100%',
+                    cursor: 'pointer'
                   }}
                 >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '15px', fontWeight: isSelected ? '700' : '500', color: !isAllowed ? '#94a3b8' : isSelected ? '#123b72' : '#1e293b' }}>{sub.name}</span>
-                      {!isAllowed && <FaLock style={{ color: '#cbd5e1' }} />}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '15px', fontWeight: isSelected ? '700' : '600', color: !isAllowed ? '#475569' : isSelected ? '#0B2144' : '#0F172A' }}>{sub.name}</span>
+                      {!isAllowed && <FaLock style={{ color: '#94A3B8' }} aria-hidden="true" />}
                     </div>
                     {isCompulsory && (
-                      <span style={{ display: 'block', fontSize: '11px', marginTop: '4px', color: '#3b82f6', fontWeight: 'bold' }}>COMPULSORY</span>
+                      <span style={{ display: 'block', fontSize: '11px', marginTop: '3px', color: '#2563EB', fontWeight: '800' }}>COMPULSORY</span>
                     )}
                     {!isAllowed && (
-                      <span style={{ display: 'block', fontSize: '11px', marginTop: '4px', color: '#ef4444', fontWeight: 'bold' }}>Not yet Activated</span>
+                      <span style={{ display: 'block', fontSize: '12px', marginTop: '3px', color: '#DC2626', fontWeight: '600' }}>Locked &middot; Tap to unlock</span>
                     )}
                   </div>
                   {isAllowed && isSelected && (
-                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#123b72', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '12px' }}>✓</div>
+                    <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '13px', fontWeight: 800, flexShrink: 0 }}>✓</div>
                   )}
                   {isAllowed && !isSelected && (
-                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: '2px solid #cbd5e1' }}></div>
+                    <div style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid #CBD5E1', flexShrink: 0 }} />
                   )}
                 </button>
               )
             })}
           </div>
           
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '16px', background: 'rgba(255, 255, 255, 0.95)', borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', zIndex: 45 }}>
             <button 
+              type="button"
               onClick={() => handleNextToConfig()}
-              style={{ width: '100%', padding: '16px', background: '#123b72', color: 'white', border: 'none', borderRadius: '16px', fontSize: '16px', fontWeight: 'bold' }}
+              className="m-btn m-btn-primary m-btn-full"
             >
-              Continue to Settings
+              Continue to Settings →
             </button>
           </div>
-
         </div>
+
+        <MobileLockSheet
+          open={Boolean(lockedSubject)}
+          onClose={() => setLockedSubject(null)}
+          subjectName={lockedSubject}
+        />
       </main>
     )
   }
@@ -668,28 +687,32 @@ function MobileExamPractice() {
   }
 
   return (
-    <main style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f8fafc' }}>
+    <main className="m-shell" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden' }}>
        <style>{customStyles}</style>
        
-       <header style={{ padding: '16px', background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', zIndex: 50 }}>
-           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+       <header className="m-header">
+           <div className="m-header-left">
              <button 
-               onClick={() => { if(window.confirm("End your practice session?")) setIsPracticing(false); }} 
-               style={{ background: 'transparent', border: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}
+               type="button"
+               onClick={() => setShowExitConfirm(true)} 
+               className="m-icon-btn"
+               aria-label="End practice session"
              >
                ✕
              </button>
-             <div style={{ display: 'flex', flexDirection: 'column' }}>
-               <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 'bold' }}>{exam?.toUpperCase()}</span>
-               <span style={{ fontSize: '14px', color: '#1e293b', fontWeight: '800' }}>Practice</span>
+             <div className="m-header-title-wrap">
+               <h1 className="m-header-title">Practice</h1>
+               <p className="m-header-subtitle">{exam?.toUpperCase()}</p>
              </div>
            </div>
            
-           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
               {(exam === 'jamb' || ['General Mathematics', 'Further Mathematics', 'Physics', 'Chemistry', 'Geography'].includes(currentQ?.subjectName)) && (
                 <button 
+                  type="button"
                   onClick={() => setShowCalculator(!showCalculator)} 
-                  style={{ background: '#f1f5f9', border: 'none', color: '#1e293b', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  className="m-icon-btn"
+                  aria-label="Open calculator"
                 >
                   🖩
                 </button>
@@ -697,16 +720,17 @@ function MobileExamPractice() {
 
               {(exam === 'jamb' || currentQ?.subjectName === 'English Language' || currentQ?.subjectName === 'Use of English') && (
                 <button 
+                  type="button"
                   onClick={() => setShowDictionary(!showDictionary)} 
-                  style={{ background: '#f1f5f9', border: 'none', color: '#1e293b', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  className="m-icon-btn"
+                  aria-label="Open dictionary"
                 >
                   📖
                 </button>
               )}
              
-             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: timeLeft < 300 ? '#fee2e2' : '#f0f9ff', padding: '8px 12px', borderRadius: '16px' }}>
-               <span style={{ fontSize: '16px' }}>⏱️</span>
-               <span style={{ fontSize: '14px', fontWeight: '800', color: timeLeft < 300 ? '#ef4444' : '#123b72', fontFamily: 'monospace' }}>
+             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: timeLeft < 300 ? '#FEF2F2' : '#EFF6FF', border: `1px solid ${timeLeft < 300 ? '#FECACA' : '#BFDBFE'}`, padding: '8px 10px', borderRadius: '10px', minHeight: '44px' }}>
+               <span style={{ fontSize: '12px', fontWeight: '800', color: timeLeft < 300 ? '#DC2626' : '#0B2144', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                  {formatTime(timeLeft)}
                </span>
              </div>
@@ -915,6 +939,33 @@ function MobileExamPractice() {
 
        {showCalculator && <Calculator onClose={() => setShowCalculator(false)} />}
        {showDictionary && <Dictionary onClose={() => setShowDictionary(false)} />}
+
+       <MobileConfirmSheet
+         open={showExitConfirm}
+         onClose={() => setShowExitConfirm(false)}
+         onConfirm={() => setIsPracticing(false)}
+         title="End Practice Session?"
+         message="Do you want to leave this practice session and go back to setup?"
+         confirmLabel="Yes, Leave Practice"
+         cancelLabel="Keep Practising"
+         danger
+       />
+
+       <MobileConfirmSheet
+         open={showTimeoutSheet}
+         onClose={() => {
+           setShowTimeoutSheet(false);
+           setIsPracticing(false);
+         }}
+         onConfirm={() => {
+           setShowTimeoutSheet(false);
+           setIsPracticing(false);
+         }}
+         title="Time Is Up!"
+         message="Your practice timer has finished. Tap below to return to setup."
+         confirmLabel="Return to Setup"
+         cancelLabel="Close"
+       />
     </main>
   );
 }

@@ -1,143 +1,259 @@
-import { Link, useParams } from "react-router-dom"
-import { useState, useEffect } from "react"
-import { getUserIdentifier } from "../../utils/userScope"
+import { Link, useParams } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { getUserIdentifier } from "../../utils/userScope";
+import { fetchLearnDashboard, getStudentKey } from "../../utils/classroomApi";
+import MobileHeader from "../../components/mobile/MobileHeader";
 
 function MobileDashboard() {
-  const { exam } = useParams()
-  const examName = exam.toUpperCase()
+  const { exam = "waec" } = useParams();
+  const activeExam = exam.toLowerCase();
+  const examName = activeExam.toUpperCase();
 
   const [performances, setPerformances] = useState([]);
   const [bookmarksCount, setBookmarksCount] = useState(0);
+  const [continueSession, setContinueSession] = useState(null);
+
+  const studentName = (() => {
+    try {
+      const raw = localStorage.getItem("student_data");
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed?.name ? parsed.name.split(" ")[0] : "Student";
+    } catch {
+      return "Student";
+    }
+  })();
 
   useEffect(() => {
+    try {
+      localStorage.setItem("edudrill_last_exam", activeExam);
+    } catch {
+      // ignore storage errors
+    }
+
     const userId = getUserIdentifier();
     fetch(`/api/user/performance?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        const filtered = data.filter(p => p.exam === exam);
-        setPerformances(filtered);
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setPerformances(data.filter((p) => p.exam === activeExam));
+        }
       })
-      .catch(err => console.error(err));
-      
+      .catch((err) => console.error(err));
+
     fetch(`/api/user/bookmarks?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        const filtered = data.filter(b => b.exam === exam);
-        setBookmarksCount(filtered.length);
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setBookmarksCount(data.filter((b) => b.exam === activeExam).length);
+        }
       })
-      .catch(err => console.error(err));
-  }, [exam]);
+      .catch((err) => console.error(err));
+
+    fetchLearnDashboard({ studentKey: getStudentKey(), exam: activeExam })
+      .then((res) => {
+        if (res?.continueSession) {
+          setContinueSession(res.continueSession);
+        }
+      })
+      .catch(() => {});
+  }, [activeExam]);
 
   const testsCompleted = performances.length;
   const questionsPracticed = performances.reduce((acc, p) => acc + (p.total || 0), 0);
-  const topicsLearned = [...new Set(performances.map(p => p.topic_id).filter(Boolean))].length;
-  
-  const overallPercentage = testsCompleted > 0 
-    ? Math.round(performances.reduce((acc, p) => acc + p.percentage, 0) / testsCompleted) 
-    : 0;
-
-
-  const actions = [
-    { title: "Classroom", desc: "Open your subjects, lessons and study tools", icon: "book.svg", link: "subjects", color: "#EFF6FF", textColor: "#1E3A8A" },
-    { title: "Practice", desc: "Topic-by-topic timed practice", icon: "practice.svg", link: "practice", color: "#EFF6FF", textColor: "#2563EB" },
-    { title: "Past Questions", desc: "Verified 20+ years examination papers", icon: "document.svg", link: "past-questions", color: "#F0FDF4", textColor: "#166534" },
-    { title: "CBT Tests", desc: "Full timed mock examination simulation", icon: "target.svg", link: "cbt", color: "#FEF2F2", textColor: "#DC2626" },
-    { title: "AI Tutor", desc: "Personalized 24/7 intelligent study guide", icon: "robot.svg", link: "ai-tutor", color: "#EFF6FF", textColor: "#1D4ED8" },
-    { title: "Performance", desc: "Detailed score analytics & history", icon: "document.svg", link: "performance", color: "#F8FAFC", textColor: "#334155" }
-  ];
-
-  const subjects = [
-    { title: "General Mathematics", icon: "math.svg", link: "general-mathematics" },
-    { title: "English Language", icon: "book.svg", link: "english-language" },
-    { title: "Biology", icon: "biology.svg", link: "biology" },
-    { title: "Chemistry", icon: "chemistry.svg", link: "chemistry" },
-  ];
+  const overallPercentage =
+    testsCompleted > 0
+      ? Math.round(performances.reduce((acc, p) => acc + p.percentage, 0) / testsCompleted)
+      : 0;
 
   return (
-    <main style={{ minHeight: '100vh', backgroundColor: '#f8fafc', paddingBottom: '40px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to="/exams" style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-          ←
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>{examName}</strong>
-        </div>
-        <div style={{ width: '24px' }} /> {/* Spacer for centering */}
-      </header>
-
-      {/* WELCOME BANNER */}
-      <div style={{ margin: '16px', background: 'linear-gradient(135deg, #123b72 0%, #1e40af 100%)', borderRadius: '24px', padding: '24px', color: 'white', position: 'relative', overflow: 'hidden', boxShadow: '0 10px 20px rgba(30, 64, 175, 0.2)' }}>
-        <span style={{ background: 'rgba(255,255,255,0.2)', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px' }}>OVERALL PROGRESS</span>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '16px' }}>
-          <div>
-            <h1 style={{ fontSize: '36px', margin: 0, fontWeight: '800' }}>{overallPercentage}%</h1>
-            <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: '#bfdbfe' }}>Complete</p>
-          </div>
-          <Link to={`/dashboard/${exam}/subjects`} style={{ background: 'white', color: '#1e40af', padding: '10px 16px', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', fontSize: '14px' }}>
-            Enter Classroom
+    <main className="m-shell m-shell-with-nav">
+      <MobileHeader
+        title={`Hello, ${studentName}`}
+        subtitle={`Studying for ${examName}`}
+        rightAction={
+          <Link to="/exams" className="m-icon-btn" style={{ fontSize: "13px", padding: "0 12px" }}>
+            Switch Exam
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {/* STATS ROW */}
-      <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', padding: '0 16px', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-        {[
-          { label: "Questions", val: questionsPracticed },
-          { label: "Tests", val: testsCompleted },
-          { label: "Topics", val: topicsLearned },
-          { label: "Bookmarks", val: bookmarksCount }
-        ].map(stat => (
-          <div key={stat.label} style={{ minWidth: '100px', background: 'white', padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0', flexShrink: 0 }}>
-            <strong style={{ display: 'block', fontSize: '20px', color: '#1e293b' }}>{stat.val}</strong>
-            <span style={{ fontSize: '12px', color: '#64748b' }}>{stat.label}</span>
+      <div className="m-container" style={{ display: "grid", gap: "18px" }}>
+        {/* Continue Learning Hero Card */}
+        <section
+          aria-label="Continue learning"
+          style={{
+            background: "#0B2144",
+            color: "#FFFFFF",
+            borderRadius: "18px",
+            padding: "18px",
+            display: "grid",
+            gap: "12px",
+          }}
+        >
+          <span
+            style={{
+              display: "inline-block",
+              width: "fit-content",
+              background: "rgba(96, 165, 250, 0.22)",
+              color: "#DBEAFE",
+              padding: "4px 10px",
+              borderRadius: "999px",
+              fontSize: "11px",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+            }}
+          >
+            {continueSession ? "CONTINUE LEARNING" : "START LEARNING"}
+          </span>
+
+          {continueSession ? (
+            <>
+              <div>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "19px", fontWeight: 800, color: "#FFFFFF" }}>
+                  {continueSession.topic_title}
+                </h2>
+                <p style={{ margin: 0, fontSize: "13.5px", color: "#CBD5E1" }}>
+                  {continueSession.subject_name} &middot; Part {continueSession.current_part_index || 1}
+                </p>
+              </div>
+              <Link
+                to={`/dashboard/${activeExam}/subjects/${continueSession.subject_slug}/learn/${continueSession.topic_id}`}
+                className="m-btn m-btn-primary m-btn-full"
+              >
+                Resume Lesson →
+              </Link>
+            </>
+          ) : (
+            <>
+              <div>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "19px", fontWeight: 800, color: "#FFFFFF" }}>
+                  Learn any {examName} topic step by step
+                </h2>
+                <p style={{ margin: 0, fontSize: "13.5px", color: "#CBD5E1" }}>
+                  Pick a subject and let your AI Teacher guide you clearly at your own pace.
+                </p>
+              </div>
+              <Link
+                to={`/dashboard/${activeExam}/learn`}
+                className="m-btn m-btn-primary m-btn-full"
+              >
+                Choose a Topic to Learn →
+              </Link>
+            </>
+          )}
+        </section>
+
+        {/* Clear Mode Selection: Learn vs Practice vs CBT */}
+        <section aria-label="Main study modes" style={{ display: "grid", gap: "10px" }}>
+          <h2 className="m-h2">What would you like to do?</h2>
+
+          <Link
+            to={`/dashboard/${activeExam}/subjects`}
+            className="m-card m-card-interactive"
+            style={{ display: "flex", alignItems: "center", gap: "14px", textDecoration: "none", padding: "14px" }}
+          >
+            <div style={{ width: "46px", height: "46px", borderRadius: "12px", background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <img src="/assets/icons/book.svg" alt="" style={{ width: "22px", height: "22px" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 className="m-h3" style={{ color: "#0B2144" }}>Subjects &amp; Classroom</h3>
+              <p className="m-support">Pick a subject to read lessons or study topics</p>
+            </div>
+            <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px" }}>→</span>
+          </Link>
+
+          <Link
+            to={`/dashboard/${activeExam}/past-questions`}
+            className="m-card m-card-interactive"
+            style={{ display: "flex", alignItems: "center", gap: "14px", textDecoration: "none", padding: "14px" }}
+          >
+            <div style={{ width: "46px", height: "46px", borderRadius: "12px", background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <img src="/assets/icons/document.svg" alt="" style={{ width: "22px", height: "22px" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 className="m-h3" style={{ color: "#0B2144" }}>Past Questions</h3>
+              <p className="m-support">Practice real {examName} questions with answers</p>
+            </div>
+            <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px" }}>→</span>
+          </Link>
+
+          <Link
+            to={`/dashboard/${activeExam}/cbt`}
+            className="m-card m-card-interactive"
+            style={{ display: "flex", alignItems: "center", gap: "14px", textDecoration: "none", padding: "14px", borderColor: "#FECACA" }}
+          >
+            <div style={{ width: "46px", height: "46px", borderRadius: "12px", background: "#FEF2F2", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <img src="/assets/icons/target.svg" alt="" style={{ width: "22px", height: "22px" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 className="m-h3" style={{ color: "#0B2144" }}>Timed Exam (CBT)</h3>
+              <p className="m-support">Test yourself with real {examName} exam timer</p>
+            </div>
+            <span aria-hidden="true" style={{ color: "#DC2626", fontWeight: 800, fontSize: "18px" }}>→</span>
+          </Link>
+
+          <Link
+            to={`/dashboard/${activeExam}/practice`}
+            className="m-card m-card-interactive"
+            style={{ display: "flex", alignItems: "center", gap: "14px", textDecoration: "none", padding: "14px" }}
+          >
+            <div style={{ width: "46px", height: "46px", borderRadius: "12px", background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <img src="/assets/icons/practice.svg" alt="" style={{ width: "22px", height: "22px" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 className="m-h3" style={{ color: "#0B2144" }}>Topic Practice</h3>
+              <p className="m-support">Practice questions at your own pace with hints</p>
+            </div>
+            <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px" }}>→</span>
+          </Link>
+
+          <Link
+            to={`/dashboard/${activeExam}/ai-tutor`}
+            className="m-card m-card-interactive"
+            style={{ display: "flex", alignItems: "center", gap: "14px", textDecoration: "none", padding: "14px" }}
+          >
+            <div style={{ width: "46px", height: "46px", borderRadius: "12px", background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <img src="/assets/icons/robot.svg" alt="" style={{ width: "22px", height: "22px" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 className="m-h3" style={{ color: "#0B2144" }}>Ask AI Tutor</h3>
+              <p className="m-support">Ask any question and get clear explanations</p>
+            </div>
+            <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px" }}>→</span>
+          </Link>
+        </section>
+
+        {/* Simple 2x2 Progress Summary */}
+        <section aria-label="Your study progress" style={{ display: "grid", gap: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h2 className="m-h2">Your {examName} Progress</h2>
+            <Link to={`/dashboard/${activeExam}/performance`} style={{ fontSize: "14px", fontWeight: 700, color: "#2563EB", textDecoration: "none" }}>
+              See Scores →
+            </Link>
           </div>
-        ))}
-      </div>
 
-      {/* ACTIONS GRID */}
-      <div style={{ padding: '24px 16px' }}>
-        <h2 style={{ fontSize: '18px', color: '#1e293b', marginBottom: '16px' }}>Quick Actions</h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {actions.map(action => (
-            <Link key={action.title} to={`/dashboard/${exam}/${action.link}`} style={{ display: 'flex', alignItems: 'center', background: 'white', padding: '16px', borderRadius: '20px', textDecoration: 'none', border: '1px solid #f1f5f9', boxShadow: '0 2px 10px rgba(0,0,0,0.02)' }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '16px', background: action.color, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '16px', flexShrink: 0 }}>
-                <img src={`/assets/icons/${action.icon}`} alt={action.title} style={{ width: '24px', height: '24px' }} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <h3 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#1e293b' }}>{action.title}</h3>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>{action.desc}</p>
-              </div>
-              <div style={{ color: '#cbd5e1', fontSize: '24px' }}>›</div>
-            </Link>
-          ))}
-        </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>{overallPercentage}%</strong>
+              <span className="m-support">Average Score</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>{questionsPracticed}</strong>
+              <span className="m-support">Questions Answered</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>{testsCompleted}</strong>
+              <span className="m-support">Tests Finished</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>{bookmarksCount}</strong>
+              <span className="m-support">Saved Lessons</span>
+            </div>
+          </div>
+        </section>
       </div>
-
-      {/* SUBJECTS */}
-      <div style={{ padding: '0 16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <h2 style={{ fontSize: '18px', color: '#1e293b', margin: 0 }}>Your Subjects</h2>
-          <Link to={`/dashboard/${exam}/subjects`} style={{ fontSize: '13px', color: '#2563eb', textDecoration: 'none', fontWeight: 'bold' }}>View All</Link>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {subjects.map(sub => (
-            <Link key={sub.title} to={`/dashboard/${exam}/subjects/${sub.link}`} style={{ display: 'flex', alignItems: 'center', background: 'white', padding: '16px', borderRadius: '20px', textDecoration: 'none', border: '1px solid #f1f5f9' }}>
-              <img src={`/assets/icons/${sub.icon}`} alt={sub.title} style={{ width: '24px', height: '24px', marginRight: '16px' }} />
-              <div style={{ flex: 1 }}>
-                <strong style={{ display: 'block', fontSize: '15px', color: '#1e293b', marginBottom: '2px' }}>{sub.title}</strong>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Practice & Learn</span>
-              </div>
-              <div style={{ color: '#cbd5e1', fontSize: '24px' }}>›</div>
-            </Link>
-          ))}
-        </div>
-      </div>
-
     </main>
-  )
+  );
 }
 
-export default MobileDashboard
+export default MobileDashboard;

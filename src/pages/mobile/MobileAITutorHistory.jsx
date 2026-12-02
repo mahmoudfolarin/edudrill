@@ -1,35 +1,66 @@
 import { Link, useParams } from "react-router-dom";
+import MobileHeader from "../../components/mobile/MobileHeader";
+import { MobileEmptyState } from "../../components/mobile/MobileStatusCard";
 
 export default function MobileAITutorHistory() {
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject } = useParams();
+  const storageKey = subject
+    ? `edudrill_ai_chats_${exam}_${subject}`
+    : `edudrill_ai_chats_${exam}_general`;
+
+  const chats = (() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
+
+  const tutorPath = subject
+    ? `/dashboard/${exam}/subjects/${subject}/ai-tutor`
+    : `/dashboard/${exam}/ai-tutor`;
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to={`/dashboard/${exam}/subjects/${subject}/ai-tutor`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-          ←
-        </Link>
-        <strong style={{ color: '#1e293b', fontSize: '16px' }}>AI Tutor History</strong>
-        <div style={{ width: '24px' }} />
-      </header>
+    <main className="m-shell m-shell-with-nav">
+      <MobileHeader
+        title="AI Tutor History"
+        subtitle="Your saved conversations"
+        backTo={tutorPath}
+        backLabel="Back to AI Tutor"
+      />
 
-      <div style={{ padding: '24px 16px' }}>
-        
-        <div style={{ padding: '40px 20px', background: 'white', borderRadius: '20px', textAlign: 'center', border: '1px solid #f1f5f9' }}>
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>💬</div>
-          <h3 style={{ color: '#1E293B', fontSize: '18px', fontWeight: '800', marginBottom: '8px' }}>No conversation history</h3>
-          <p style={{ color: '#64748B', fontSize: '14px', margin: 0 }}>
-            Your previous AI Tutor conversations will appear here.
-          </p>
-          <Link to={`/dashboard/${exam}/subjects/${subject}/ai-tutor`} style={{ display: 'inline-block', marginTop: '24px', background: '#123b72', color: 'white', padding: '12px 24px', borderRadius: '12px', textDecoration: 'none', fontWeight: '700', fontSize: '14px' }}>
-            Start a new chat
-          </Link>
-        </div>
-
+      <div className="m-container" style={{ display: "grid", gap: "12px" }}>
+        {chats.length === 0 ? (
+          <MobileEmptyState
+            title="No conversations saved yet"
+            message="Start asking questions in the AI Tutor and your chats will be saved here automatically."
+            action={
+              <Link to={tutorPath} className="m-btn m-btn-primary m-btn-full">
+                Open AI Tutor
+              </Link>
+            }
+          />
+        ) : (
+          chats.map((chat) => (
+            <Link
+              key={chat.id}
+              to={tutorPath}
+              className="m-card m-card-interactive"
+              style={{ textDecoration: "none", display: "grid", gap: "4px" }}
+            >
+              <strong style={{ color: "#0B2144", fontSize: "15px" }}>
+                {chat.title || "AI Conversation"}
+              </strong>
+              <span className="m-support">
+                {new Date(chat.createdAt).toLocaleDateString()} &middot;{" "}
+                {chat.messages?.length || 0} messages
+              </span>
+            </Link>
+          ))
+        )}
       </div>
-
     </main>
   );
 }

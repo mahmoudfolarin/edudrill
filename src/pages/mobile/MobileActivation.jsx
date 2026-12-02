@@ -455,22 +455,23 @@ export default function MobileActivation() {
       {!license ? (
         <div className="act-card">
           {/* TITLE & SUBTITLE */}
-          <h1 className="act-title">Activate EduDrill</h1>
+          <h1 className="act-title">Activate Your EduDrill</h1>
           <p className="act-subtitle">
-            One payment unlocks all exams, subjects and the AI Tutor on this device.
+            Unlock all subjects, past questions, timed CBT tests, and your AI Teacher on this phone.
           </p>
 
-          {/* YOUR PRODUCT KEY BOX */}
+          {/* YOUR DEVICE CODE BOX */}
           <div className="act-product-key-box">
             <div className="act-product-key-info">
-              <span className="act-product-key-label">YOUR PRODUCT KEY</span>
+              <span className="act-product-key-label">YOUR DEVICE CODE (GIVE THIS TO SUPPORT IF ASKED)</span>
               <strong className="act-product-key-value">{productKey}</strong>
             </div>
             <button
               type="button"
               className="act-copy-btn"
               onClick={() => copyKey(productKey, "product")}
-              aria-label="Copy Product Key"
+              aria-label="Copy Your Device Code"
+              style={{ minHeight: "44px" }}
             >
               <CopyIcon />
               <span>{copied === "product" ? "Copied" : "Copy"}</span>
@@ -484,24 +485,26 @@ export default function MobileActivation() {
               role="tab"
               aria-selected={activeTab === "pay"}
               className={`act-tab-btn ${activeTab === "pay" ? "active" : ""}`}
+              style={{ minHeight: "44px" }}
               onClick={() => {
                 setActiveTab("pay")
                 setMessage("")
               }}
             >
-              Pay online
+              Pay Online
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "manual_key"}
               className={`act-tab-btn ${activeTab === "manual_key" ? "active" : ""}`}
+              style={{ minHeight: "44px" }}
               onClick={() => {
                 setActiveTab("manual_key")
                 setMessage("")
               }}
             >
-              I have an activation key
+              Enter Code
             </button>
           </div>
 
@@ -612,7 +615,7 @@ export default function MobileActivation() {
           {activeTab === "manual_key" && (
             <form onSubmit={handleManualActivation}>
               <div className="act-field">
-                <label htmlFor="mobileManualActivationKey">Activation Key</label>
+                <label htmlFor="mobileManualActivationKey">Activation Code</label>
                 <input
                   id="mobileManualActivationKey"
                   type="text"
@@ -621,25 +624,27 @@ export default function MobileActivation() {
                     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                     letterSpacing: "0.06em",
                     textTransform: "uppercase",
+                    minHeight: "48px",
                   }}
-                  placeholder="XXXX-XXXX-XXXX-XXXX"
+                  placeholder="EDU-XXXX-XXXX-XXXX"
                   value={activationKey}
                   onChange={(event) => setActivationKey(event.target.value)}
                   disabled={loading}
                 />
                 <div className="act-help-text">
-                  Enter the 16-character license key issued by Acadex Support or your school.
+                  Have you received an activation code from your school or EduDrill administrator? Enter it above (for example: XXXX-XXXX-XXXX-XXXX) to unlock your learning access.
                 </div>
               </div>
 
-              {message && <div className="act-message">{message}</div>}
+              {message && <div className="act-message" role="alert">{message}</div>}
 
               <button
                 type="submit"
                 className="act-cta-button"
+                style={{ minHeight: "48px" }}
                 disabled={loading || !productKey}
               >
-                <span>{loading ? "Activating Product..." : "Activate EduDrill Now"}</span>
+                <span>{loading ? "Checking Code..." : "Activate EduDrill Now"}</span>
               </button>
             </form>
           )}

@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getOfflineQuestions, subjectsList } from "../../data/offlineQuestionBank";
-import StudentsBg from "../../assets/students_bg.jpg";
 import Calculator from "../../components/Calculator";
 import Dictionary from "../../components/Dictionary";
 import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../../components/ActivationLock";
 import { FaLock } from "react-icons/fa";
 import { getUserIdentifier } from "../../utils/userScope";
+import { MobileLockSheet, MobileConfirmSheet } from "../../components/mobile/MobileSheet";
 
 function MobileExamCBT() {
   const { exam } = useParams();
@@ -40,6 +40,9 @@ function MobileExamCBT() {
   const [showDictionary, setShowDictionary] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [showMobileNav, setShowMobileNav] = useState(false);
+  const [setupNotice, setSetupNotice] = useState("");
+  const [lockedSubject, setLockedSubject] = useState(null);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
   
   const [selectedLitTexts, setSelectedLitTexts] = useState([]);
 
@@ -202,14 +205,15 @@ function MobileExamCBT() {
   };
 
   const handleNextToConfig = (forceSubject = null) => {
+    setSetupNotice("");
     let subjectsToUse = forceSubject ? [forceSubject] : selectedSubjects;
     if (!forceSubject) {
       if (isJamb && subjectsToUse.length !== 4) {
-        alert("Please select exactly 4 subjects (including Use of English) for full JAMB practice.");
+        setSetupNotice(`Please pick ${4 - subjectsToUse.length} more subject(s) — JAMB requires 4 subjects (Use of English + 3 others).`);
         return;
       }
       if (!isJamb && subjectsToUse.length === 0) {
-        alert("Please select a subject to practice.");
+        setSetupNotice("Please tap a subject below before continuing.");
         return;
       }
     } else {
@@ -218,7 +222,7 @@ function MobileExamCBT() {
              subjectsToUse = [compulsorySubject, forceSubject];
           }
           if (subjectsToUse.length !== 4) {
-             alert("For JAMB, please select 3 other subjects before continuing.");
+             setSetupNotice("For JAMB, please select 3 other subjects before continuing.");
              return;
           }
        }
@@ -281,7 +285,7 @@ function MobileExamCBT() {
     }
     
     if (generated.length === 0) {
-      alert("No questions found for the selected subject(s).");
+      setSetupNotice("No questions were found for the selected subject(s). Please choose another subject.");
       setIsLoading(false);
       return;
     }
@@ -477,51 +481,56 @@ function MobileExamCBT() {
     }
 
     return (
-      <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
+      <main className="m-shell" style={{ paddingBottom: '100px' }}>
         <style>{customStyles}</style>
         
         {/* Top Navbar */}
-        <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-          <Link to={`/dashboard/${exam}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-            ←
-          </Link>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
-            <strong style={{ color: '#1e293b', fontSize: '16px' }}>Setup CBT Test</strong>
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={`/dashboard/${exam}`} className="m-icon-btn" aria-label="Back to Home">
+              ←
+            </Link>
+            <div className="m-header-title-wrap">
+              <h1 className="m-header-title">Setup CBT Test</h1>
+              <p className="m-header-subtitle">{exam?.toUpperCase()} &middot; Step 1</p>
+            </div>
           </div>
-          <div style={{ width: '24px' }} /> {/* Spacer */}
+          {isJamb ? (
+            <span className="m-badge m-badge-blue">{selectedSubjects.length}/4</span>
+          ) : null}
         </header>
 
-        <div style={{ padding: '24px 16px' }}>
-          
-          <div style={{ marginBottom: '24px', textAlign: 'center' }}>
-            <h1 style={{ fontSize: '24px', color: '#1e293b', marginBottom: '8px', fontWeight: '800' }}>Select Subjects</h1>
-            <p style={{ fontSize: '14px', color: '#64748b', lineHeight: '1.5' }}>
+        <div className="m-container" style={{ display: 'grid', gap: '14px' }}>
+          <div>
+            <h2 className="m-h2" style={{ marginBottom: '4px' }}>Select Subjects</h2>
+            <p className="m-support">
               {isJamb 
-                ? "Select 3 subjects (Use of English is pre-selected)." 
-                : "Select the subject you want to master."}
+                ? "Pick 3 subjects alongside Use of English (already added)." 
+                : "Tap the subject you want to write in CBT mode."}
             </p>
           </div>
+
+          {setupNotice ? (
+            <div className="m-alert m-alert-error" role="alert">
+              {setupNotice}
+            </div>
+          ) : null}
           
-          <div style={{ marginBottom: '24px' }}>
+          <div>
+            <label htmlFor="m-cbt-search" className="m-label">
+              Find subject
+            </label>
             <input 
-              type="text" 
+              id="m-cbt-search"
+              type="search" 
               placeholder="Search subjects..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '16px',
-                borderRadius: '16px',
-                border: '2px solid #e2e8f0',
-                fontSize: '16px',
-                outline: 'none',
-                background: 'white'
-              }}
+              className="m-input"
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '40px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {subjectsList
               .filter(sub => isJamb ? sub.id !== 'english-language' : sub.id !== 'use-of-english')
               .filter(sub => sub.name.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -532,60 +541,70 @@ function MobileExamCBT() {
               return (
                 <button 
                   key={sub.id}
+                  type="button"
                   onClick={() => {
+                    setSetupNotice("");
                     if (!isAllowed) {
-                      alert("Not yet Activated. Please activate to unlock this subject.");
+                      setLockedSubject(sub.name);
                       return;
                     }
-                    handleSubjectToggle(sub.id)
+                    handleSubjectToggle(sub.id);
                   }}
                   style={{ 
-                    padding: '16px', 
-                    border: `2px solid ${isSelected ? '#123b72' : '#e2e8f0'}`,
-                    background: !isAllowed ? '#f1f5f9' : isSelected ? '#f0f9ff' : 'white',
-                    color: !isAllowed ? '#94a3b8' : '#1e293b',
-                    borderRadius: '16px',
+                    padding: '14px 16px', 
+                    border: `2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}`,
+                    background: !isAllowed ? '#F8FAFC' : isSelected ? '#EFF6FF' : '#FFFFFF',
+                    color: !isAllowed ? '#64748B' : '#0F172A',
+                    borderRadius: '14px',
                     textAlign: 'left',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    minHeight: '64px',
-                    opacity: !isAllowed ? 0.7 : 1
+                    gap: '12px',
+                    minHeight: '60px',
+                    width: '100%',
+                    cursor: 'pointer'
                   }}
                 >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '15px', fontWeight: isSelected ? '700' : '500', color: !isAllowed ? '#94a3b8' : isSelected ? '#123b72' : '#1e293b' }}>{sub.name}</span>
-                      {!isAllowed && <FaLock style={{ color: '#cbd5e1' }} />}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '15px', fontWeight: isSelected ? '700' : '600', color: !isAllowed ? '#475569' : isSelected ? '#0B2144' : '#0F172A' }}>{sub.name}</span>
+                      {!isAllowed && <FaLock style={{ color: '#94A3B8' }} aria-hidden="true" />}
                     </div>
                     {isCompulsory && (
-                      <span style={{ display: 'block', fontSize: '11px', marginTop: '4px', color: '#3b82f6', fontWeight: 'bold' }}>COMPULSORY</span>
+                      <span style={{ display: 'block', fontSize: '11px', marginTop: '3px', color: '#2563EB', fontWeight: '800' }}>COMPULSORY</span>
                     )}
                     {!isAllowed && (
-                      <span style={{ display: 'block', fontSize: '11px', marginTop: '4px', color: '#ef4444', fontWeight: 'bold' }}>Not yet Activated</span>
+                      <span style={{ display: 'block', fontSize: '12px', marginTop: '3px', color: '#DC2626', fontWeight: '600' }}>Locked &middot; Tap to unlock</span>
                     )}
                   </div>
                   {isAllowed && isSelected && (
-                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#123b72', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '12px' }}>✓</div>
+                    <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '13px', fontWeight: 800, flexShrink: 0 }}>✓</div>
                   )}
                   {isAllowed && !isSelected && (
-                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: '2px solid #cbd5e1' }}></div>
+                    <div style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid #CBD5E1', flexShrink: 0 }} />
                   )}
                 </button>
               )
             })}
           </div>
           
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '16px', background: 'rgba(255, 255, 255, 0.95)', borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', zIndex: 45 }}>
             <button 
+              type="button"
               onClick={() => handleNextToConfig()}
-              style={{ width: '100%', padding: '16px', background: '#123b72', color: 'white', border: 'none', borderRadius: '16px', fontSize: '16px', fontWeight: 'bold' }}
+              className="m-btn m-btn-primary m-btn-full"
             >
-              Continue to Settings
+              Continue to Settings →
             </button>
           </div>
-
         </div>
+
+        <MobileLockSheet
+          open={Boolean(lockedSubject)}
+          onClose={() => setLockedSubject(null)}
+          subjectName={lockedSubject}
+        />
       </main>
     )
   }
@@ -755,255 +774,238 @@ function MobileExamCBT() {
     const stats = calculateDetailedScore();
     const timeUsed = timerDuration - timeLeft;
     const avgTime = Math.round(timeUsed / questions.length) || 0;
-    
-    const formatTime = (secs) => {
+
+    const formatResultTime = (secs) => {
       const m = Math.floor(secs / 60);
       const s = secs % 60;
       return `${m}m ${s}s`;
     };
 
+    let strongest = stats.subjectStats[0];
+    let weakest = stats.subjectStats[0];
+    stats.subjectStats.forEach((s) => {
+      if (s.percent > strongest.percent) strongest = s;
+      if (s.percent < weakest.percent) weakest = s;
+    });
+
     return (
-      <main className="fade-in" style={{ minHeight: '100vh', background: `linear-gradient(rgba(11, 36, 71, 0.85), rgba(25, 55, 109, 0.9)), url(${StudentsBg}) no-repeat center center fixed`, backgroundSize: 'cover', fontFamily: "'Inter', sans-serif", padding: '40px 5%' }}>
+      <main className="m-shell" style={{ paddingBottom: "40px" }}>
         <style>{customStyles}</style>
-        <div style={{ maxWidth: 1000, margin: '0 auto', background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(16px)', borderRadius: 24, overflow: 'hidden', boxShadow: '0 30px 60px rgba(0,0,0,0.2)' }}>
-          <div style={{ padding: '40px', textAlign: 'center', borderBottom: `1px solid rgba(0,0,0,0.05)`, background: 'rgba(240, 249, 255, 0.5)' }}>
-             <h1 style={{ color: theme.primary, margin: '0 0 8px 0', fontSize: '32px', fontWeight: '800' }}>Performance Result</h1>
-             <p style={{ color: theme.textMuted, margin: 0, fontSize: '16px' }}>{exam?.toUpperCase()} CBT {isJamb ? '(JAMB Mode)' : ''}</p>
+
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={`/dashboard/${exam}`} className="m-icon-btn" aria-label="Back to Home">
+              ←
+            </Link>
+            <div className="m-header-title-wrap">
+              <h1 className="m-header-title">Exam Result</h1>
+              <p className="m-header-subtitle">
+                {exam?.toUpperCase()} CBT {isJamb ? "• JAMB Format" : ""}
+              </p>
+            </div>
           </div>
-          
-          <div style={{ padding: '40px', display: 'flex', flexDirection: 'column', gap: '40px' }}>
-             {/* Total Score Summary */}
-             <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-                <div style={{ flex: '1 1 300px', background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 16, padding: '32px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                   <div style={{ position: 'relative', width: 160, height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
-                         <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke={theme.light} strokeWidth="3" />
-                         <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke={stats.percentage >= 50 ? '#3B82F6' : '#1E40AF'} strokeWidth="3" strokeDasharray={`${stats.percentage}, 100`} />
-                      </svg>
-                      <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                         <span style={{ fontSize: '36px', fontWeight: '800', color: theme.primary }}>{stats.percentage}%</span>
-                      </div>
-                   </div>
-                   <h3 style={{ marginTop: '24px', color: theme.textMain, fontSize: '18px' }}>Total Percentage</h3>
-                </div>
+        </header>
 
-                <div style={{ flex: '1 1 300px', background: theme.primary, color: theme.surface, borderRadius: 16, padding: '32px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                   <span style={{ fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px', opacity: 0.8 }}>Aggregate Score</span>
-                   <div style={{ display: 'flex', alignItems: 'baseline', marginTop: '16px' }}>
-                      <span style={{ fontSize: '64px', fontWeight: '800', lineHeight: 1 }}>{stats.totalScore}</span>
-                      <span style={{ fontSize: '24px', opacity: 0.7, marginLeft: '8px' }}>/ {stats.maxScore}</span>
-                   </div>
-                   {isJamb && <p style={{ marginTop: '16px', fontSize: '14px', opacity: 0.9, lineHeight: 1.5 }}>Calculated based on standard JAMB format (100 points per subject).</p>}
-                </div>
-             </div>
+        <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+          {/* Primary Score Card */}
+          <section
+            style={{
+              background: "#0B2144",
+              color: "#FFFFFF",
+              borderRadius: "18px",
+              padding: "22px 18px",
+              textAlign: "center",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <span
+              className="m-badge"
+              style={{
+                width: "fit-content",
+                margin: "0 auto",
+                background: stats.percentage >= 50 ? "#15803D" : "#DC2626",
+                color: "#FFFFFF",
+                border: "none",
+              }}
+            >
+              {stats.percentage >= 70
+                ? "EXCELLENT"
+                : stats.percentage >= 50
+                ? "PASS"
+                : "KEEP PRACTISING"}
+            </span>
+            <div style={{ fontSize: "44px", fontWeight: 900, lineHeight: 1.05 }}>
+              {stats.totalScore}{" "}
+              <span style={{ fontSize: "20px", color: "#93C5FD", fontWeight: 700 }}>
+                / {stats.maxScore}
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: "15px", color: "#DBEAFE", fontWeight: 700 }}>
+              {stats.percentage}% Overall Score
+            </p>
+            {isJamb && (
+              <p style={{ margin: 0, fontSize: "12.5px", color: "#CBD5E1" }}>
+                Calculated using JAMB 400-mark scale (100 marks per subject).
+              </p>
+            )}
+          </section>
 
-             {/* Question & Time Stats */}
-             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '24px' }}>
-                <div style={{ background: theme.surface, borderRadius: 16, padding: '24px', border: `1px solid ${theme.border}`, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ color: theme.textMain, fontWeight: '600' }}>✓ Correct</span>
-                      <span style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3B82F6', padding: '4px 12px', borderRadius: '12px', fontWeight: 'bold' }}>{stats.totalCorrect}</span>
-                   </div>
-                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ color: theme.textMain, fontWeight: '600' }}>✗ Wrong</span>
-                      <span style={{ background: 'rgba(30, 64, 175, 0.1)', color: '#1E40AF', padding: '4px 12px', borderRadius: '12px', fontWeight: 'bold' }}>{stats.totalWrong}</span>
-                   </div>
-                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ color: theme.textMain, fontWeight: '600' }}>○ Unanswered</span>
-                      <span style={{ background: 'rgba(100, 116, 139, 0.1)', color: '#64748B', padding: '4px 12px', borderRadius: '12px', fontWeight: 'bold' }}>{stats.totalUnanswered}</span>
-                   </div>
-                </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowResults(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="m-btn m-btn-primary m-btn-full"
+          >
+            Review Answers &amp; Explanations →
+          </button>
 
-                <div style={{ background: theme.surface, borderRadius: 16, padding: '24px', border: `1px solid ${theme.border}`, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
-                   <span style={{ color: theme.textMuted, fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px' }}>Time Used</span>
-                   <span style={{ color: theme.primary, fontSize: '32px', fontWeight: '800', marginTop: '8px' }}>{formatTime(timeUsed)}</span>
-                </div>
+          {/* Summary 2x2 Grid */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              gap: "10px",
+            }}
+          >
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#15803D" }}>
+                {stats.totalCorrect}
+              </strong>
+              <span className="m-support">Correct Answers</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#DC2626" }}>
+                {stats.totalWrong}
+              </strong>
+              <span className="m-support">Wrong Answers</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>
+                {stats.totalUnanswered}
+              </strong>
+              <span className="m-support">Skipped</span>
+            </div>
+            <div className="m-card" style={{ padding: "14px" }}>
+              <strong style={{ display: "block", fontSize: "20px", color: "#0B2144" }}>
+                {formatResultTime(timeUsed)}
+              </strong>
+              <span className="m-support">Time Used ({avgTime}s/q)</span>
+            </div>
+          </div>
 
-                <div style={{ background: theme.surface, borderRadius: 16, padding: '24px', border: `1px solid ${theme.border}`, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
-                   <span style={{ color: theme.textMuted, fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px' }}>Average Speed</span>
-                   <span style={{ color: theme.primary, fontSize: '32px', fontWeight: '800', marginTop: '8px' }}>{avgTime}s</span>
-                   <span style={{ color: theme.textMuted, fontSize: '14px', marginTop: '4px' }}>per question</span>
-                </div>
-             </div>
-
-             {/* Subject Breakdown Charts & Table */}
-             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '40px' }}>
-               <div style={{ flex: '1 1 400px' }}>
-                 <h3 style={{ color: theme.primary, marginBottom: '24px', fontSize: '20px', fontWeight: '800' }}>Subject Breakdown (Bar Chart)</h3>
-                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                   {stats.subjectStats.map((s, i) => (
-                     <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <span style={{ fontWeight: '700', color: theme.textMain, textTransform: 'capitalize', fontSize: '15px' }}>{s.subject.replace(/-/g, ' ')}</span>
-                         <span style={{ fontWeight: '600', color: theme.primary, fontSize: '15px' }}>{isJamb ? `${s.jambScore} / 100` : `${s.correct} / ${s.total}`} ({s.percent}%)</span>
-                       </div>
-                       <div style={{ width: '100%', height: '12px', background: theme.light, borderRadius: '6px', overflow: 'hidden' }}>
-                         <div style={{ width: `${s.percent}%`, height: '100%', background: s.percent >= 50 ? '#3B82F6' : '#60A5FA', borderRadius: '6px', transition: 'width 1s ease-out' }}></div>
-                       </div>
-                     </div>
-                   ))}
-                 </div>
-               </div>
-
-               <div style={{ flex: '1 1 300px' }}>
-                 <h3 style={{ color: theme.primary, marginBottom: '24px', fontSize: '20px', fontWeight: '800' }}>Performance Pie Chart</h3>
-                 
-                 {(() => {
-                    const totalQ = questions.length;
-                    const cPct = (stats.totalCorrect / totalQ) * 100 || 0;
-                    const wPct = (stats.totalWrong / totalQ) * 100 || 0;
-                    const uPct = (stats.totalUnanswered / totalQ) * 100 || 0;
-                    
-                    return (
-                      <>
-                         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
-                           <svg viewBox="0 0 31.831 31.831" style={{ width: '200px', height: '200px', transform: 'rotate(-90deg)', borderRadius: '50%' }}>
-                             {/* Background (Unanswered) */}
-                             <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#64748B" strokeWidth="31.831" />
-                             
-                             {/* Middle Layer (Wrong) */}
-                             <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#1E40AF" strokeWidth="31.831" strokeDasharray={`${cPct + wPct} 100`} />
-                             
-                             {/* Top Layer (Correct) */}
-                             <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#3B82F6" strokeWidth="31.831" strokeDasharray={`${cPct} 100`} />
-                           </svg>
-                         </div>
-                         <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '16px', marginTop: '24px' }}>
-                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#3B82F6', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: theme.textMain }}>Correct ({Math.round(cPct)}%)</span></div>
-                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#1E40AF', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: theme.textMain }}>Wrong ({Math.round(wPct)}%)</span></div>
-                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#64748B', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: theme.textMain }}>Unanswered ({Math.round(uPct)}%)</span></div>
-                         </div>
-                      </>
-                    )
-                 })()}
-               </div>
-             </div>
-
-             {/* Detailed Results Table */}
-             <div>
-               <h3 style={{ color: theme.primary, marginBottom: '16px', fontSize: '20px', fontWeight: '800' }}>Detailed Result Table</h3>
-               <div style={{ overflowX: 'auto', background: theme.surface, borderRadius: 16, border: `1px solid ${theme.border}` }}>
-                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                   <thead>
-                     <tr style={{ background: theme.light, color: theme.primary }}>
-                       <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>Subject</th>
-                       <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>Total Questions</th>
-                       <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>Correct Answers</th>
-                       {isJamb && <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>JAMB Score (100)</th>}
-                       <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>Percentage</th>
-                       <th style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}` }}>Remark</th>
-                     </tr>
-                   </thead>
-                   <tbody>
-                     {stats.subjectStats.map((s, i) => (
-                       <tr key={i}>
-                         <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, textTransform: 'capitalize', fontWeight: '600' }}>{s.subject.replace(/-/g, ' ')}</td>
-                         <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, color: theme.textMuted }}>{s.total}</td>
-                         <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, color: '#3B82F6', fontWeight: 'bold' }}>{s.correct}</td>
-                         {isJamb && <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, color: theme.primary, fontWeight: 'bold' }}>{s.jambScore}</td>}
-                         <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, color: theme.textMain }}>{s.percent}%</td>
-                         <td style={{ padding: '16px 24px', borderBottom: `1px solid ${theme.border}`, color: s.percent >= 50 ? '#3B82F6' : '#1E40AF', fontWeight: 'bold' }}>{s.percent >= 70 ? 'Excellent' : s.percent >= 50 ? 'Pass' : 'Fail'}</td>
-                       </tr>
-                     ))}
-                   </tbody>
-                 </table>
-               </div>
-             </div>
-
-             {/* EDUDRILL RECOMMENDATION */}
-             {(() => {
-                let strongest = stats.subjectStats[0];
-                let weakest = stats.subjectStats[0];
-                stats.subjectStats.forEach(s => {
-                  if (s.percent > strongest.percent) strongest = s;
-                  if (s.percent < weakest.percent) weakest = s;
-                });
-
-                return (
-                  <div style={{ background: 'linear-gradient(135deg, #0B2447 0%, #19376D 100%)', borderRadius: 24, padding: '40px', color: 'white', boxShadow: '0 20px 25px -5px rgba(11, 36, 71, 0.15)', marginTop: '24px' }}>
-                    <h3 style={{ margin: '0 0 24px 0', fontSize: '24px', fontWeight: '800', letterSpacing: '1px' }}>EDUDRILL RECOMMENDATION</h3>
-                    
-                    <div style={{ marginBottom: '24px', fontSize: '16px', lineHeight: 1.6 }}>
-                      <p style={{ marginBottom: '8px' }}>
-                        You performed strongly in <strong style={{ color: '#93C5FD' }}>{strongest?.subject?.replace(/-/g, ' ')}</strong> ({strongest?.percent}%).
-                      </p>
-                      {weakest && weakest.subject !== strongest.subject && (
-                        <p>
-                          Your weakest area in this attempt was <strong style={{ color: '#BFDBFE' }}>{weakest.subject.replace(/-/g, ' ')}</strong> ({weakest.percent}%).
-                        </p>
-                      )}
-                    </div>
-
-                    <div style={{ background: 'rgba(255,255,255,0.1)', padding: '24px', borderRadius: '16px', marginBottom: '32px' }}>
-                      <h4 style={{ margin: '0 0 16px 0', color: '#DCEBFF' }}>Recommended next steps:</h4>
-                      <ol style={{ margin: 0, paddingLeft: '20px', lineHeight: 1.8 }}>
-                        {weakest && weakest.subject !== strongest.subject && <li>Review lessons for {weakest.subject.replace(/-/g, ' ')}</li>}
-                        <li>Review Answers & Explanations for this test</li>
-                        <li>Ask AI Tutor about difficult concepts</li>
-                      </ol>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-                      <Link to={`/dashboard/${exam}/subjects/${weakest?.subject || examSubjects[0]}/learn`} style={{ padding: '12px 24px', background: 'white', color: '#0B2447', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', fontSize: '15px' }}>
-                        Review Lesson
-                      </Link>
-                      <Link to={`/dashboard/${exam}/practice`} style={{ padding: '12px 24px', background: 'rgba(255,255,255,0.2)', color: 'white', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', fontSize: '15px' }}>
-                        Practice Topic
-                      </Link>
-                      <Link to={`/dashboard/${exam}/ai-tutor`} style={{ padding: '12px 24px', background: 'rgba(255,255,255,0.2)', color: 'white', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', fontSize: '15px' }}>
-                        Ask AI Tutor
-                      </Link>
-                    </div>
+          {/* Subject Breakdown Mobile Cards */}
+          <section className="m-card" style={{ display: "grid", gap: "14px" }}>
+            <h2 className="m-h2">Score by Subject</h2>
+            <div style={{ display: "grid", gap: "14px" }}>
+              {stats.subjectStats.map((s, i) => (
+                <div key={i} style={{ display: "grid", gap: "6px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <strong style={{ color: "#0B2144", fontSize: "14.5px", textTransform: "capitalize" }}>
+                      {s.subject.replace(/-/g, " ")}
+                    </strong>
+                    <span style={{ fontWeight: 700, fontSize: "13.5px", color: "#2563EB" }}>
+                      {isJamb ? `${s.jambScore}/100` : `${s.correct}/${s.total}`} ({s.percent}%)
+                    </span>
                   </div>
-                )
-             })()}
+                  <div style={{ width: "100%", height: "10px", background: "#E2E8F0", borderRadius: "999px", overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${s.percent}%`,
+                        height: "100%",
+                        background: s.percent >= 50 ? "#2563EB" : "#DC2626",
+                        borderRadius: "999px",
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
 
-             <div style={{ display: 'flex', justifyContent: 'center', marginTop: '16px' }}>
-                <button 
-                  className="premium-btn"
-                  onClick={() => {
-                    setShowResults(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  style={{ padding: '16px 48px', background: theme.accent, color: theme.surface, border: 'none', borderRadius: 12, cursor: 'pointer', fontSize: '18px', fontWeight: 'bold', boxShadow: '0 8px 16px rgba(87,108,188,0.3)' }}
-                >
-                  Review Answers & Explanations
-                </button>
-             </div>
-          </div>
+          {/* What to do next */}
+          <section className="m-card" style={{ background: "#EFF6FF", borderColor: "#BFDBFE", display: "grid", gap: "10px" }}>
+            <h2 className="m-h3" style={{ color: "#0B2144" }}>
+              What You Should Do Next
+            </h2>
+            <p className="m-body">
+              Strongest subject:{" "}
+              <strong style={{ textTransform: "capitalize" }}>
+                {strongest?.subject?.replace(/-/g, " ")}
+              </strong>{" "}
+              ({strongest?.percent}%).
+              {weakest && weakest.subject !== strongest.subject && (
+                <>
+                  {" "}Focus next on{" "}
+                  <strong style={{ textTransform: "capitalize" }}>
+                    {weakest.subject.replace(/-/g, " ")}
+                  </strong>{" "}
+                  ({weakest.percent}%).
+                </>
+              )}
+            </p>
+            <div style={{ display: "grid", gap: "8px" }}>
+              <Link
+                to={`/dashboard/${exam}/subjects/${weakest?.subject || examSubjects[0]}/learn`}
+                className="m-btn m-btn-navy m-btn-sm m-btn-full"
+              >
+                Learn Weakest Subject →
+              </Link>
+              <Link
+                to={`/dashboard/${exam}/ai-tutor`}
+                className="m-btn m-btn-outline m-btn-sm m-btn-full"
+              >
+                Ask AI Tutor About Difficult Questions
+              </Link>
+            </div>
+          </section>
         </div>
       </main>
     );
   }
 
-  
   // Submit Confirmation Screen
   if (showConfirm) {
+    const answeredCount = Object.keys(userAnswers).length;
     return (
-      <main className="fade-in" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: `linear-gradient(rgba(11, 36, 71, 0.8), rgba(25, 55, 109, 0.85)), url(${StudentsBg}) no-repeat center center fixed`, backgroundSize: 'cover', fontFamily: "'Inter', sans-serif" }}>
-        <style>{customStyles}</style>
-        <div style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(12px)', padding: '48px', borderRadius: 24, boxShadow: '0 30px 60px rgba(0,0,0,0.2)', textAlign: 'center', maxWidth: 500, width: '90%', border: `1px solid rgba(255,255,255,0.4)` }}>
-          <div style={{ width: 80, height: 80, background: theme.light, color: theme.primary, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', fontWeight: 'bold', margin: '0 auto 24px' }}>
-            ?
-          </div>
-          <h2 style={{ color: theme.primary, marginBottom: '16px', fontSize: '28px', fontWeight: '800' }}>Submit Exam?</h2>
-          <p style={{ color: theme.textMuted, marginBottom: '40px', fontSize: '16px', lineHeight: 1.6 }}>
-            You have answered <strong>{Object.keys(userAnswers).length}</strong> out of <strong>{questions.length}</strong> questions. Once submitted, you cannot change your answers.
+      <main
+        className="m-shell"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px 16px",
+        }}
+      >
+        <div
+          className="m-card"
+          style={{ maxWidth: "420px", textAlign: "center", display: "grid", gap: "16px", padding: "24px 18px" }}
+        >
+          <h1 className="m-h1">Submit Exam?</h1>
+          <p className="m-body">
+            You have answered <strong>{answeredCount}</strong> out of{" "}
+            <strong>{questions.length}</strong> questions.
+            {answeredCount < questions.length
+              ? ` You still have ${questions.length - answeredCount} unanswered question(s).`
+              : ""}{" "}
+            Once submitted, you cannot change your answers.
           </p>
-          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>
-            <button 
-              className="premium-btn"
-              onClick={() => setShowConfirm(false)}
-              style={{ flex: 1, padding: '16px', background: theme.surface, color: theme.primary, border: `2px solid ${theme.border}`, borderRadius: 12, fontSize: '16px', cursor: 'pointer', fontWeight: 'bold' }}
-            >
-              No, Return
-            </button>
-            <button 
-              className="premium-btn"
+          <div style={{ display: "grid", gap: "10px" }}>
+            <button
+              type="button"
               onClick={handleConfirmSubmit}
-              style={{ flex: 1, padding: '16px', background: theme.primary, color: 'white', border: 'none', borderRadius: 12, fontSize: '16px', cursor: 'pointer', fontWeight: 'bold', boxShadow: '0 8px 16px rgba(11,36,71,0.2)' }}
+              className="m-btn m-btn-primary m-btn-full"
             >
-              Yes, Submit
+              Yes, Submit Exam
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowConfirm(false)}
+              className="m-btn m-btn-outline m-btn-full"
+            >
+              No, Return to Exam
             </button>
           </div>
         </div>
@@ -1033,36 +1035,52 @@ function MobileExamCBT() {
   }
 
   return (
-    <main style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f8fafc' }}>
+    <main className="m-shell" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden' }}>
        <style>{customStyles}</style>
        
-       <header style={{ padding: '16px', background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', zIndex: 50 }}>
-           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+       <header className="m-header" style={{ flexWrap: 'wrap', rowGap: '6px' }}>
+           <div className="m-header-left">
              <button 
-               onClick={() => { if(window.confirm("End your practice session?")) setIsStarted(false); }} 
-               style={{ background: 'transparent', border: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}
+               type="button"
+               onClick={() => setShowExitConfirm(true)} 
+               className="m-icon-btn"
+               aria-label="Leave CBT exam"
              >
                ✕
              </button>
-             <div style={{ display: 'flex', flexDirection: 'column' }}>
-               <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 'bold' }}>{exam?.toUpperCase()}</span>
-               <span style={{ fontSize: '14px', color: '#1e293b', fontWeight: '800' }}>Practice</span>
+             <div className="m-header-title-wrap">
+               <h1 className="m-header-title">{isSubmitted ? "Review Answers" : "CBT Exam"}</h1>
+               <p className="m-header-subtitle">{exam?.toUpperCase()}</p>
              </div>
            </div>
            
-           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-
-          <button 
-            onClick={() => setShowConfirm(true)}
-            style={{ padding: '8px 16px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 'bold', fontSize: '13px' }}
-          >
-            Submit
-          </button>
+           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              {!isSubmitted ? (
+                <button 
+                  type="button"
+                  onClick={() => setShowConfirm(true)}
+                  className="m-btn m-btn-danger m-btn-sm"
+                  style={{ minHeight: '44px', padding: '0 12px' }}
+                >
+                  Submit
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowResults(true)}
+                  className="m-btn m-btn-primary m-btn-sm"
+                  style={{ minHeight: '44px', padding: '0 12px' }}
+                >
+                  Results
+                </button>
+              )}
 
               {(exam === 'jamb' || ['General Mathematics', 'Further Mathematics', 'Physics', 'Chemistry', 'Geography'].includes(currentQ?.subjectName)) && (
                 <button 
+                  type="button"
                   onClick={() => setShowCalculator(!showCalculator)} 
-                  style={{ background: '#f1f5f9', border: 'none', color: '#1e293b', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  className="m-icon-btn"
+                  aria-label="Open calculator"
                 >
                   🖩
                 </button>
@@ -1070,16 +1088,17 @@ function MobileExamCBT() {
 
               {(exam === 'jamb' || currentQ?.subjectName === 'English Language' || currentQ?.subjectName === 'Use of English') && (
                 <button 
+                  type="button"
                   onClick={() => setShowDictionary(!showDictionary)} 
-                  style={{ background: '#f1f5f9', border: 'none', color: '#1e293b', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  className="m-icon-btn"
+                  aria-label="Open dictionary"
                 >
                   📖
                 </button>
               )}
              
-             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: timeLeft < 300 ? '#fee2e2' : '#f0f9ff', padding: '8px 12px', borderRadius: '16px' }}>
-               <span style={{ fontSize: '16px' }}>⏱️</span>
-               <span style={{ fontSize: '14px', fontWeight: '800', color: timeLeft < 300 ? '#ef4444' : '#123b72', fontFamily: 'monospace' }}>
+             <div style={{ display: 'flex', alignItems: 'center', background: timeLeft < 300 ? '#FEF2F2' : '#EFF6FF', border: `1px solid ${timeLeft < 300 ? '#FECACA' : '#BFDBFE'}`, padding: '8px 10px', borderRadius: '10px', minHeight: '44px' }}>
+               <span style={{ fontSize: '12px', fontWeight: '800', color: timeLeft < 300 ? '#DC2626' : '#0B2144', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                  {formatTime(timeLeft)}
                </span>
              </div>
@@ -1391,6 +1410,17 @@ function MobileExamCBT() {
 
        {showCalculator && <Calculator onClose={() => setShowCalculator(false)} />}
        {showDictionary && <Dictionary onClose={() => setShowDictionary(false)} />}
+
+       <MobileConfirmSheet
+         open={showExitConfirm}
+         onClose={() => setShowExitConfirm(false)}
+         onConfirm={() => setIsStarted(false)}
+         title="Leave CBT Exam?"
+         message="Do you want to end this CBT exam session and return to setup?"
+         confirmLabel="Yes, Leave Exam"
+         cancelLabel="Stay in Exam"
+         danger
+       />
     </main>
   );
 }

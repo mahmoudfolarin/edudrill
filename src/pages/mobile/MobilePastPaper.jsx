@@ -1,30 +1,52 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getUserIdentifier } from "../../utils/userScope";
+import MobileSheet, { MobileConfirmSheet } from "../../components/mobile/MobileSheet";
+import {
+  MobileLoadingState,
+  MobileErrorState,
+} from "../../components/mobile/MobileStatusCard";
 
 export default function MobilePastPaper() {
   const { exam, subject, year, paperId } = useParams();
+  const navigate = useNavigate();
+
   const [paper, setPaper] = useState(null);
   const [answers, setAnswers] = useState({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  
+
+  const [showNavigator, setShowNavigator] = useState(false);
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
   const backToPapers = `/dashboard/${exam}/past-questions/${subject}/${year}`;
 
   useEffect(() => {
     async function loadPaper() {
       try {
+        setLoading(true);
+        setError("");
         const response = await fetch(`/api/past-papers/${paperId}`);
         const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || "Failed to load paper");
-        if (!["authorized", "licensed", "public_domain"].includes(data.paper.license_status)) {
-          throw new Error("This paper is awaiting redistribution rights approval.");
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Could not load paper");
+        }
+        if (
+          !["authorized", "licensed", "public_domain"].includes(
+            data.paper.license_status
+          )
+        ) {
+          throw new Error("This paper is not open yet.");
         }
         setPaper(data.paper);
       } catch (requestError) {
-        setError(requestError.message || "Unable to load this paper.");
+        setError(
+          requestError.message ||
+            "We could not load this paper right now. Please check your internet connection."
+        );
       } finally {
         setLoading(false);
       }
@@ -34,164 +56,439 @@ export default function MobilePastPaper() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc' }}>
-        <div style={{ width: '40px', height: '40px', border: '4px solid #e2e8f0', borderTopColor: '#123b72', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-        <h3 style={{ marginTop: '16px', color: '#1e293b' }}>Loading paper...</h3>
-        <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-      </div>
+      <main className="m-shell" style={{ padding: "24px 16px" }}>
+        <MobileLoadingState message="Opening exam paper..." />
+      </main>
     );
   }
 
-  if (error || !paper || paper.questions.length === 0) {
+  if (error || !paper || !paper.questions || paper.questions.length === 0) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc', padding: '24px', textAlign: 'center' }}>
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚠️</div>
-        <h2 style={{ color: '#991b1b', margin: '0 0 8px 0' }}>Paper unavailable</h2>
-        <p style={{ color: '#64748b' }}>{error || "Questions for this paper are not available yet."}</p>
-        <Link to={backToPapers} style={{ marginTop: '16px', background: '#123b72', color: 'white', padding: '12px 24px', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold' }}>Back to papers</Link>
-      </div>
+      <main className="m-shell" style={{ padding: "24px 16px", display: "grid", gap: "16px", alignContent: "start" }}>
+        <MobileErrorState
+          title="Paper Unavailable"
+          message={error || "Questions for this paper are not available yet."}
+        />
+        <Link to={backToPapers} className="m-btn m-btn-primary m-btn-full">
+          Back to Papers
+        </Link>
+      </main>
     );
   }
 
-  const score = paper.questions.reduce((total, item) => total + (answers[item.id] === item.correct_answer ? 1 : 0), 0);
+  const totalQuestions = paper.questions.length;
+  const answeredCount = paper.questions.filter((q) => Boolean(answers[q.id])).length;
+  const score = paper.questions.reduce(
+    (total, item) => total + (answers[item.id] === item.correct_answer ? 1 : 0),
+    0
+  );
 
   const handleSubmit = async () => {
     try {
-      const percentage = Math.round((score / paper.questions.length) * 100);
-      await fetch('/api/user/performance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const percentage = Math.round((score / totalQuestions) * 100);
+      await fetch("/api/user/performance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           exam,
           subject,
-          type: 'Past Question Paper',
+          type: "Past Question Paper",
           topic_id: `${year} - ${paper.paper_title}`,
           score,
-          total: paper.questions.length,
+          total: totalQuestions,
           percentage,
-          user_id: getUserIdentifier()
-        })
+          user_id: getUserIdentifier(),
+        }),
       });
     } catch (err) {
       console.error("Error saving performance:", err);
     }
     setSubmitted(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   if (submitted) {
-    const percentage = Math.round((score / paper.questions.length) * 100);
+    const percentage = Math.round((score / totalQuestions) * 100);
 
     return (
-      <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-        <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', padding: '16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Link to={backToPapers} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-            ←
-          </Link>
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>Paper Result</strong>
-          <div style={{ width: '24px' }} />
+      <main className="m-shell" style={{ paddingBottom: "40px" }}>
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={backToPapers} className="m-icon-btn" aria-label="Back to papers">
+              ←
+            </Link>
+            <div className="m-header-title-wrap">
+              <h1 className="m-header-title">Paper Result</h1>
+              <p className="m-header-subtitle">{paper.paper_title}</p>
+            </div>
+          </div>
         </header>
 
-        <div style={{ padding: '24px 16px' }}>
-          <div style={{ background: percentage >= 70 ? 'linear-gradient(135deg, #10b981 0%, #047857 100%)' : percentage >= 50 ? 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)' : 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)', borderRadius: '24px', padding: '32px', color: 'white', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.1)', marginBottom: '32px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '8px' }}>🎯</div>
-            <div style={{ fontSize: '12px', fontWeight: '800', letterSpacing: '1px', marginBottom: '8px', opacity: 0.9 }}>PAPER COMPLETE</div>
-            <h1 style={{ margin: '0 0 16px 0', fontSize: '24px', fontWeight: '900' }}>
-              Paper submitted
-            </h1>
-            <div style={{ fontSize: '64px', fontWeight: '900', lineHeight: 1 }}>{percentage}%</div>
-            <div style={{ marginTop: '12px', fontSize: '16px', fontWeight: '600' }}>{score} / {paper.questions.length} Correct</div>
+        <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+          <section
+            style={{
+              background: "#0B2144",
+              color: "#FFFFFF",
+              borderRadius: "18px",
+              padding: "22px 18px",
+              textAlign: "center",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <span
+              className="m-badge"
+              style={{
+                width: "fit-content",
+                margin: "0 auto",
+                background: percentage >= 50 ? "#15803D" : "#DC2626",
+                color: "#FFFFFF",
+                border: "none",
+              }}
+            >
+              PAPER COMPLETE
+            </span>
+            <div style={{ fontSize: "48px", fontWeight: 900, lineHeight: 1 }}>
+              {percentage}%
+            </div>
+            <p style={{ margin: 0, fontSize: "16px", color: "#DBEAFE", fontWeight: 700 }}>
+              You scored {score} out of {totalQuestions}
+            </p>
+          </section>
+
+          <div style={{ display: "grid", gap: "10px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setAnswers({});
+                setCurrentIndex(0);
+                setSubmitted(false);
+              }}
+              className="m-btn m-btn-primary m-btn-full"
+            >
+              Try This Paper Again
+            </button>
+            <Link to={backToPapers} className="m-btn m-btn-outline m-btn-full">
+              Back to Papers
+            </Link>
           </div>
 
-          <Link to={backToPapers} style={{ display: 'block', width: '100%', background: '#123b72', color: 'white', border: 'none', padding: '16px', borderRadius: '16px', fontWeight: '800', fontSize: '15px', textDecoration: 'none', textAlign: 'center' }}>Back to Papers</Link>
+          <section style={{ display: "grid", gap: "12px", marginTop: "6px" }}>
+            <h2 className="m-h2">Review Questions &amp; Answers</h2>
+            {paper.questions.map((q, idx) => {
+              const userAns = answers[q.id];
+              const isCorrect = userAns === q.correct_answer;
+
+              return (
+                <article
+                  key={q.id}
+                  className="m-card"
+                  style={{
+                    borderColor: isCorrect ? "#BBF7D0" : "#FECACA",
+                    display: "grid",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                    <strong style={{ fontSize: "13px", color: "#0B2144" }}>
+                      Question {idx + 1}
+                    </strong>
+                    <span className={`m-badge ${isCorrect ? "m-badge-green" : "m-badge-red"}`}>
+                      {isCorrect ? "Correct" : userAns ? "Wrong" : "Skipped"}
+                    </span>
+                  </div>
+
+                  <div
+                    className="m-prose"
+                    style={{ fontSize: "14.5px", fontWeight: 600 }}
+                    dangerouslySetInnerHTML={{ __html: q.question_text }}
+                  />
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", fontSize: "13px" }}>
+                    <span style={{ color: isCorrect ? "#15803D" : "#DC2626", fontWeight: 700 }}>
+                      Your Answer: {userAns || "None"}
+                    </span>
+                    <span style={{ color: "#15803D", fontWeight: 700 }}>
+                      Correct Answer: {q.correct_answer || "N/A"}
+                    </span>
+                  </div>
+
+                  {q.explanation ? (
+                    <div className="m-alert m-alert-info" style={{ fontSize: "13.5px" }}>
+                      <strong>Explanation:</strong>{" "}
+                      <span dangerouslySetInnerHTML={{ __html: q.explanation }} />
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </section>
         </div>
       </main>
     );
   }
 
   const question = paper.questions[currentIndex];
-  const options = ["a", "b", "c", "d"].map((letter) => ({ letter: letter.toUpperCase(), text: question[`option_${letter}`] })).filter((option) => option.text);
+  const options = ["a", "b", "c", "d"]
+    .map((letter) => ({
+      letter: letter.toUpperCase(),
+      text: question[`option_${letter}`],
+    }))
+    .filter((option) => option.text);
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
+    <main
+      className="m-shell"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100dvh",
+        overflow: "hidden",
+      }}
+    >
       {/* Header */}
-      <header style={{ background: 'white', padding: '16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50 }}>
-        <Link to={backToPapers} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>✕</Link>
-        <div style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>{paper.paper_title}</div>
-        <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>{currentIndex + 1} / {paper.questions.length}</div>
+      <header className="m-header">
+        <div className="m-header-left">
+          <button
+            type="button"
+            onClick={() => setShowExitConfirm(true)}
+            className="m-icon-btn"
+            aria-label="Exit paper"
+          >
+            ✕
+          </button>
+          <div className="m-header-title-wrap">
+            <h1 className="m-header-title">{paper.paper_title}</h1>
+            <p className="m-header-subtitle">
+              Question {currentIndex + 1} of {totalQuestions}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowNavigator(true)}
+          className="m-btn m-btn-outline m-btn-sm"
+        >
+          Grid ({answeredCount}/{totalQuestions})
+        </button>
       </header>
 
       {/* Progress Bar */}
-      <div style={{ height: '4px', background: '#e2e8f0', width: '100%' }}>
-        <div style={{ height: '100%', width: `${((currentIndex + 1) / paper.questions.length) * 100}%`, background: '#123b72', transition: 'width 0.3s ease' }}></div>
+      <div style={{ height: "4px", background: "#E2E8F0", width: "100%", flexShrink: 0 }}>
+        <div
+          style={{
+            height: "100%",
+            width: `${((currentIndex + 1) / totalQuestions) * 100}%`,
+            background: "#2563EB",
+            transition: "width 0.2s ease",
+          }}
+        />
       </div>
 
-      {/* Question Area */}
-      <div style={{ flex: 1, padding: '24px 16px', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'inline-block', background: paper.verification_status === "verified" ? '#dcfce7' : '#fef3c7', color: paper.verification_status === "verified" ? '#166534' : '#92400e', padding: '4px 12px', borderRadius: '12px', fontSize: '10px', fontWeight: '800', marginBottom: '12px' }}>
-            {paper.exam} {paper.year} • {paper.verification_status === "verified" ? "VERIFIED" : "UNVERIFIED"}
+      {/* Scrollable Question Area */}
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          padding: "16px",
+          display: "grid",
+          gap: "16px",
+          alignContent: "start",
+        }}
+      >
+        <div className="m-card" style={{ display: "grid", gap: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <span className="m-badge m-badge-blue">
+              Question {question.question_number || currentIndex + 1}
+            </span>
+            <span className="m-support">
+              {paper.exam} {paper.year}
+            </span>
           </div>
-          <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px', fontWeight: '700' }}>Question {question.question_number} • {question.marks || 1} mark{question.marks === 1 ? "" : "s"}</div>
-          <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', lineHeight: 1.5, margin: 0 }} dangerouslySetInnerHTML={{ __html: question.question_text }}></h2>
+
+          <div
+            className="m-prose"
+            style={{ fontWeight: 700, fontSize: "16px", color: "#0B2144" }}
+            dangerouslySetInnerHTML={{ __html: question.question_text }}
+          />
         </div>
 
-        {/* Options */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
+        <div style={{ display: "grid", gap: "10px" }}>
           {options.map((opt) => {
             const selected = answers[question.id] === opt.letter;
             return (
               <button
                 key={opt.letter}
-                onClick={() => setAnswers(prev => ({ ...prev, [question.id]: opt.letter }))}
+                type="button"
+                onClick={() =>
+                  setAnswers((prev) => ({ ...prev, [question.id]: opt.letter }))
+                }
+                aria-pressed={selected}
                 style={{
-                  background: selected ? '#123b72' : 'white',
-                  color: selected ? 'white' : '#1e293b',
-                  border: `2px solid ${selected ? '#123b72' : '#e2e8f0'}`,
-                  borderRadius: '16px',
-                  padding: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '16px',
-                  textAlign: 'left',
-                  transition: 'all 0.2s ease',
-                  boxShadow: selected ? '0 4px 10px rgba(18, 59, 114, 0.2)' : 'none'
+                  minHeight: "52px",
+                  background: selected ? "#EFF6FF" : "#FFFFFF",
+                  color: "#0F172A",
+                  border: `2px solid ${selected ? "#2563EB" : "#CBD5E1"}`,
+                  borderRadius: "14px",
+                  padding: "12px 14px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "12px",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  width: "100%",
                 }}
               >
-                <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: selected ? 'white' : '#f1f5f9', color: selected ? '#123b72' : '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '14px', flexShrink: 0 }}>
+                <div
+                  style={{
+                    width: "32px",
+                    height: "32px",
+                    borderRadius: "50%",
+                    background: selected ? "#2563EB" : "#F1F5F9",
+                    color: selected ? "#FFFFFF" : "#334155",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: "14px",
+                    flexShrink: 0,
+                  }}
+                >
                   {opt.letter}
                 </div>
-                <div style={{ fontSize: '15px', fontWeight: selected ? '600' : '500', lineHeight: 1.4 }} dangerouslySetInnerHTML={{ __html: opt.text }}></div>
+                <div
+                  className="m-prose"
+                  style={{ fontSize: "15px", fontWeight: selected ? 700 : 500, flex: 1 }}
+                  dangerouslySetInnerHTML={{ __html: opt.text }}
+                />
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Bottom Nav */}
-      <div style={{ padding: '16px', background: 'white', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '12px' }}>
+      {/* Bottom Action Bar */}
+      <div
+        style={{
+          padding: "10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px",
+          background: "#FFFFFF",
+          borderTop: "1px solid #E2E8F0",
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: "10px",
+          flexShrink: 0,
+        }}
+      >
         <button
-          onClick={() => setCurrentIndex(idx => idx - 1)}
+          type="button"
+          onClick={() => setCurrentIndex((idx) => idx - 1)}
           disabled={currentIndex === 0}
-          style={{ flex: 1, padding: '16px', background: '#f1f5f9', color: '#64748b', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', opacity: currentIndex === 0 ? 0.5 : 1 }}
+          className="m-btn m-btn-outline"
         >
-          Previous
+          ← Previous
         </button>
-        {currentIndex === paper.questions.length - 1 ? (
+        {currentIndex === totalQuestions - 1 ? (
           <button
-            onClick={handleSubmit}
-            style={{ flex: 1, padding: '16px', background: '#10b981', color: 'white', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', boxShadow: '0 4px 10px rgba(16, 185, 129, 0.3)' }}
+            type="button"
+            onClick={() => setShowSubmitConfirm(true)}
+            className="m-btn m-btn-primary"
           >
-            Submit
+            Submit Paper
           </button>
         ) : (
           <button
-            onClick={() => setCurrentIndex(idx => idx + 1)}
-            style={{ flex: 1, padding: '16px', background: '#123b72', color: 'white', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', boxShadow: '0 4px 10px rgba(18, 59, 114, 0.2)' }}
+            type="button"
+            onClick={() => setCurrentIndex((idx) => idx + 1)}
+            className="m-btn m-btn-primary"
           >
-            Next
+            Next →
           </button>
         )}
       </div>
+
+      {/* Question Navigator Grid Sheet */}
+      <MobileSheet
+        open={showNavigator}
+        onClose={() => setShowNavigator(false)}
+        title="Jump to Question"
+      >
+        <div style={{ display: "grid", gap: "14px" }}>
+          <p className="m-support">
+            Blue = Answered ({answeredCount}) &middot; Outline = Not answered yet (
+            {totalQuestions - answeredCount})
+          </p>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+              gap: "8px",
+            }}
+          >
+            {paper.questions.map((q, idx) => {
+              const isAnswered = Boolean(answers[q.id]);
+              const isCurrent = idx === currentIndex;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    setCurrentIndex(idx);
+                    setShowNavigator(false);
+                  }}
+                  style={{
+                    minHeight: "44px",
+                    borderRadius: "10px",
+                    fontWeight: 700,
+                    fontSize: "14px",
+                    border: isCurrent ? "2px solid #0B2144" : "1px solid #CBD5E1",
+                    background: isAnswered ? "#2563EB" : "#FFFFFF",
+                    color: isAnswered ? "#FFFFFF" : "#0B2144",
+                    cursor: "pointer",
+                  }}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNavigator(false);
+              setShowSubmitConfirm(true);
+            }}
+            className="m-btn m-btn-navy m-btn-full"
+          >
+            Finish &amp; Submit Paper
+          </button>
+        </div>
+      </MobileSheet>
+
+      <MobileConfirmSheet
+        open={showSubmitConfirm}
+        onClose={() => setShowSubmitConfirm(false)}
+        onConfirm={handleSubmit}
+        title="Submit This Paper?"
+        message={`You have answered ${answeredCount} out of ${totalQuestions} questions.${
+          answeredCount < totalQuestions
+            ? ` ${totalQuestions - answeredCount} question(s) are still unanswered.`
+            : ""
+        } Ready to see your score?`}
+        confirmLabel="Yes, Submit Now"
+        cancelLabel="Keep Checking"
+      />
+
+      <MobileConfirmSheet
+        open={showExitConfirm}
+        onClose={() => setShowExitConfirm(false)}
+        onConfirm={() => navigate(backToPapers)}
+        title="Leave This Paper?"
+        message="If you leave now, your answers on this paper will not be saved."
+        confirmLabel="Yes, Leave"
+        cancelLabel="Stay in Paper"
+        danger
+      />
     </main>
   );
 }

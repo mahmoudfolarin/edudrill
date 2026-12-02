@@ -1,185 +1,150 @@
-import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
-// Import images for the background carousel
-import img1 from "../../assets/testimony_1.jpg";
-import img2 from "../../assets/students_bg.jpg";
-import img3 from "../../assets/edudrill_ad_1.jpg";
-import img4 from "../../assets/edudrill_ad_2.jpg";
-import img5 from "../../assets/edudrill_ad_3.jpg";
-import img6 from "../../assets/edudrill_ad_4.jpg";
-import img7 from "../../assets/edudrill_ad_5.jpg";
-import img8 from "../../assets/students_practicing.jpg";
-import newHero from "../../assets/new_hero.jpg";
-
-function EduDrillLogo() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '16px' }}>
-      <img src="/assets/edudrill_logo.jpg" alt="EduDrill Logo" style={{ borderRadius: '50%', width: '80px', height: '80px', marginBottom: '12px', boxShadow: '0 8px 16px rgba(0,0,0,0.1)' }} />
-      <h1 style={{ fontSize: '32px', margin: 0, color: '#123b72', fontWeight: '800' }}>
-        Edu<span style={{ color: '#2563eb' }}>Drill</span>
-      </h1>
-    </div>
-  )
-}
 
 function MobileHome() {
   const navigate = useNavigate();
-  const testimonials = [newHero, img1, img2, img3, img4, img5, img6, img7, img8];
-  
-  const testimonialsData = [
-    { text: "The website is user-friendly and easy to navigate. I love how it makes accessing past questions and practicing much easier. Definitely a useful tool for students.", name: "Tijani Hameedah", role: "Undergraduate", initial: "T" },
-    { text: "EduDrill looks really good and well put together. The design layout is easy to navigate for students. Information is presented clearly, in a clean and professional appearance.", name: "Akinleye Haleemah", role: "Undergraduate", initial: "A" }
-  ];
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % testimonials.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [testimonials.length]);
+  const handleGetStarted = () => {
+    const isRegistered = localStorage.getItem("student_registered");
+    let target = isRegistered ? "/exams" : "/onboarding";
+    if (isRegistered) {
+      try {
+        const lastExam = localStorage.getItem("edudrill_last_exam");
+        if (lastExam) {
+          target = `/dashboard/${lastExam.toLowerCase()}`;
+        }
+      } catch {
+        // fallback to /exams
+      }
+    }
+    navigate(target);
+  };
 
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f8fafc', overflowX: 'hidden' }}>
-      
-      {/* Dynamic Background Image Section (Top half) */}
-      <div style={{ position: 'relative', width: '100%', height: '40vh', flexShrink: 0, overflow: 'hidden' }}>
-        {testimonials.map((img, idx) => (
-          <img 
-            key={idx}
-            src={img}
-            alt="Student Background"
-            style={{
-              position: 'absolute',
-              top: 0, left: 0,
-              width: '100%', height: '100%',
-              objectFit: 'cover',
-              opacity: currentIndex === idx ? 1 : 0,
-              transition: 'opacity 1.5s ease-in-out'
-            }}
+    <main className="m-shell" style={{ background: "#FFFFFF", display: "flex", flexDirection: "column" }}>
+      {/* Top Navy Brand Header */}
+      <div
+        style={{
+          background: "#0B2144",
+          color: "#FFFFFF",
+          padding: "28px 20px 32px 20px",
+          borderBottomLeftRadius: "24px",
+          borderBottomRightRadius: "24px",
+          textAlign: "center",
+        }}
+      >
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "72px",
+            height: "72px",
+            borderRadius: "20px",
+            background: "#FFFFFF",
+            padding: "4px",
+            marginBottom: "14px",
+          }}
+        >
+          <img
+            src="/assets/edudrill_logo.jpg"
+            alt="EduDrill Logo"
+            style={{ width: "100%", height: "100%", borderRadius: "16px", objectFit: "cover" }}
           />
-        ))}
-        {/* Soft overlay */}
-        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(to bottom, rgba(11,36,71,0.2), rgba(248,250,252,1))' }} />
+        </div>
+
+        <h1
+          style={{
+            fontSize: "26px",
+            fontWeight: "800",
+            margin: "0 0 8px 0",
+            letterSpacing: "-0.02em",
+            color: "#FFFFFF",
+          }}
+        >
+          Edu<span style={{ color: "#60A5FA" }}>Drill</span>
+        </h1>
+        <p
+          style={{
+            fontSize: "15px",
+            color: "#DBEAFE",
+            margin: "0 auto",
+            maxWidth: "340px",
+            lineHeight: 1.5,
+          }}
+        >
+          Your study companion for WAEC, JAMB, NECO and GCE examinations.
+        </p>
       </div>
 
-      {/* Main Content Area (Bottom half overlapping) */}
-      <div style={{ 
-        flex: 1, 
-        marginTop: '-40px', 
-        zIndex: 10, 
-        backgroundColor: '#ffffff', 
-        borderTopLeftRadius: '32px', 
-        borderTopRightRadius: '32px',
-        padding: '32px 24px',
-        display: 'flex',
-        flexDirection: 'column',
-        boxShadow: '0 -10px 30px rgba(0,0,0,0.05)'
-      }}>
-        
-        <EduDrillLogo />
-        
-        <p style={{ textAlign: 'center', color: '#64748b', fontSize: '16px', fontWeight: '500', marginBottom: '32px' }}>
-          Smart Examination Preparation
-        </p>
-
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '40px' }}>
-          <button 
-            onClick={() => {
-              const isRegistered = localStorage.getItem("student_registered");
-              navigate(isRegistered ? '/exams' : '/onboarding');
-            }}
-            style={{ 
-              width: '100%', height: '56px', borderRadius: '16px', 
-              background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)', color: 'white', 
-              fontSize: '16px', fontWeight: 'bold', border: 'none', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-              boxShadow: '0 8px 24px rgba(37, 99, 235, 0.3)', cursor: 'pointer'
-            }}
+      {/* Main Content */}
+      <div className="m-container" style={{ flex: 1, display: "flex", flexDirection: "column", gap: "18px", paddingTop: "20px" }}>
+        {/* Primary Actions */}
+        <section aria-label="Start using EduDrill" style={{ display: "grid", gap: "12px" }}>
+          <button
+            type="button"
+            onClick={handleGetStarted}
+            className="m-btn m-btn-primary m-btn-full"
           >
-            Get Started <span>→</span>
+            <span>Get Started</span>
+            <span aria-hidden="true">→</span>
           </button>
-          
-          <Link 
-            to="/activate" 
-            style={{ 
-              width: '100%', height: '56px', borderRadius: '16px', 
-              backgroundColor: '#f1f5f9', color: '#123b72', 
-              fontSize: '16px', fontWeight: 'bold', textDecoration: 'none',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              border: '1px solid #e2e8f0'
-            }}
+
+          <Link
+            to="/activate"
+            className="m-btn m-btn-secondary m-btn-full"
           >
-            Activate Product
+            Activate My EduDrill
           </Link>
 
-          <div style={{ textAlign: 'center', fontSize: '13px', color: '#94a3b8', marginTop: '4px' }}>
-            Already have your Product Key and Activation Key?
-          </div>
-        </div>
+          <p className="m-support" style={{ textAlign: "center" }}>
+            <strong>New here?</strong> Tap <em>Get Started</em> to pick your exam. Already received an activation code from your school or bought access? Tap <em>Activate My EduDrill</em>.
+          </p>
+        </section>
 
-        {/* Testimonials Card */}
-        <div style={{ 
-          background: '#f8fafc', 
-          borderRadius: '24px', 
-          padding: '24px', 
-          border: '1px solid #e2e8f0',
-          position: 'relative',
-          overflow: 'hidden'
-        }}>
-          <div style={{ display: 'flex', gap: '4px', color: '#60a5fa', marginBottom: '12px', fontSize: '14px' }}>
-            ★ ★ ★ ★ ★
-          </div>
-          
-          <div key={currentIndex % testimonialsData.length} style={{ animation: 'fadeIn 0.5s ease-in-out' }}>
-            <p style={{ color: '#1e293b', fontStyle: 'italic', fontSize: '15px', lineHeight: '1.5', margin: '0 0 16px 0' }}>
-              "{testimonialsData[currentIndex % testimonialsData.length].text}"
-            </p>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#2563eb', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '16px' }}>
-                {testimonialsData[currentIndex % testimonialsData.length].initial}
-              </div>
-              <div>
-                <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#1e293b' }}>{testimonialsData[currentIndex % testimonialsData.length].name}</div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>{testimonialsData[currentIndex % testimonialsData.length].role}</div>
-              </div>
+        {/* Simple What You Can Do Card */}
+        <section className="m-card" style={{ background: "#F8FAFC", display: "grid", gap: "12px" }}>
+          <h2 className="m-h3" style={{ color: "#0B2144" }}>
+            What you can do on EduDrill
+          </h2>
+          <div style={{ display: "grid", gap: "10px", fontSize: "14px", color: "#334155" }}>
+            <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+              <span className="m-badge m-badge-blue" style={{ flexShrink: 0 }}>1</span>
+              <span><strong>Learn step by step:</strong> Study any topic with your AI Teacher in simple language.</span>
+            </div>
+            <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+              <span className="m-badge m-badge-blue" style={{ flexShrink: 0 }}>2</span>
+              <span><strong>Practice past questions:</strong> Read real WAEC, JAMB, NECO and GCE questions with clear answers.</span>
+            </div>
+            <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+              <span className="m-badge m-badge-blue" style={{ flexShrink: 0 }}>3</span>
+              <span><strong>Take timed CBT tests:</strong> Prepare under real exam timing and check your score right away.</span>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Footer Info */}
-        <div style={{ marginTop: '40px', textAlign: 'center', paddingBottom: '24px' }}>
-          <div style={{ marginBottom: '24px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Brand</div>
-            <div style={{ fontWeight: 'bold', color: '#1e293b', fontSize: '15px' }}>Acadex</div>
+        {/* Quick Testimonial */}
+        <section className="m-card" style={{ background: "#FFFFFF" }}>
+          <div style={{ color: "#2563EB", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>
+            STUDENT FEEDBACK
           </div>
-          
-          <div style={{ marginBottom: '24px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Contact</div>
-            <div style={{ fontWeight: 'bold', color: '#1e293b', fontSize: '15px' }}>+2349135055095</div>
-          </div>
-          
-          <div style={{ marginBottom: '32px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Email</div>
-            <div style={{ fontWeight: 'bold', color: '#1e293b', fontSize: '15px' }}>olanrewajumahmoud3@gmail.com</div>
-          </div>
+          <p className="m-body" style={{ fontStyle: "italic", color: "#1E293B", marginBottom: "8px" }}>
+            &ldquo;EduDrill makes past questions and revision so clear and easy to follow on my phone.&rdquo;
+          </p>
+          <p className="m-support">
+            <strong>Tijani Hameedah</strong> &middot; University Undergraduate
+          </p>
+        </section>
 
-          <div style={{ fontSize: '13px', color: '#94a3b8' }}>
-            EduDrill &bull; Version 1.0
-          </div>
-        </div>
-        
+        {/* Footer Support */}
+        <footer style={{ textAlign: "center", padding: "12px 4px 20px 4px", borderTop: "1px solid #E2E8F0", marginTop: "auto" }}>
+          <p className="m-support" style={{ marginBottom: "4px" }}>
+            Need help? Call or WhatsApp <strong>+2349135055095</strong>
+          </p>
+          <p className="m-support">
+            Acadex &middot; EduDrill
+          </p>
+        </footer>
       </div>
-      
-      <style>{`
-        @keyframes fadeIn {
-          0% { opacity: 0; transform: translateY(5px); }
-          100% { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
     </main>
   );
 }

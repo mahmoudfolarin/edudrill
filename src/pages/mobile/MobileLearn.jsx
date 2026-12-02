@@ -68,36 +68,36 @@ export default function MobileLearn() {
   const latestTopicSession = recentSessions[0] || null;
 
   return (
-    <main className="cls-mobile-shell" style={{ paddingBottom: "40px" }}>
-      <header className="cls-mobile-header">
-        <Link to={`/dashboard/${activeExam}/subjects/${subject}`} className="cls-back-btn">
-          ←
-        </Link>
-        <div style={{ textAlign: "center", minWidth: 0 }}>
-          <strong style={{ display: "block", fontSize: "15px", color: "#0B2144", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {subjectName}
-          </strong>
-          <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 600 }}>
-            {activeExam.toUpperCase()} · Topic Selection
-          </span>
+    <main className="m-shell m-shell-with-nav">
+      <header className="m-header">
+        <div className="m-header-left">
+          <Link to={`/dashboard/${activeExam}/subjects/${subject}`} className="m-icon-btn" aria-label="Back to subject">
+            ←
+          </Link>
+          <div className="m-header-title-wrap">
+            <h1 className="m-header-title">{subjectName}</h1>
+            <p className="m-header-subtitle">{activeExam.toUpperCase()} &middot; Choose a Topic</p>
+          </div>
         </div>
-        <Link to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`} className="cls-btn cls-btn-outline cls-btn-sm">
-          Insights
+        <Link to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`} className="m-btn m-btn-outline m-btn-sm">
+          Progress
         </Link>
       </header>
 
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
-        <div style={{ padding: "14px" }}>
-          <div className="cls-card" style={{ marginBottom: "14px", padding: "14px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "10px" }}>
+        <div className="m-container" style={{ display: "grid", gap: "14px" }}>
+          <div className="m-card" style={{ padding: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: "10px" }}>
               <div>
-                <label style={{ display: "block", fontSize: "10.5px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
-                  EXAM
+                <label htmlFor="m-learn-exam" className="m-label" style={{ fontSize: "12px" }}>
+                  Exam
                 </label>
                 <select
+                  id="m-learn-exam"
                   value={activeExam}
                   onChange={(e) => navigate(`/dashboard/${e.target.value}/subjects/${subject}/learn`)}
-                  style={{ width: "100%", padding: "8px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 700, background: "#FFFFFF" }}
+                  className="m-select"
+                  style={{ padding: "8px 10px", fontSize: "14px" }}
                 >
                   {EXAMS.map((ex) => (
                     <option key={ex} value={ex}>
@@ -108,10 +108,11 @@ export default function MobileLearn() {
               </div>
               {availableSubjects.length > 0 && (
                 <div>
-                  <label style={{ display: "block", fontSize: "10.5px", fontWeight: 700, color: "#64748B", marginBottom: "4px" }}>
-                    SUBJECT
+                  <label htmlFor="m-learn-subject" className="m-label" style={{ fontSize: "12px" }}>
+                    Subject
                   </label>
                   <select
+                    id="m-learn-subject"
                     value={subject}
                     onChange={(e) => {
                       const target = e.target.value;
@@ -121,7 +122,8 @@ export default function MobileLearn() {
                       }
                       navigate(`/dashboard/${activeExam}/subjects/${target}/learn`);
                     }}
-                    style={{ width: "100%", padding: "8px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", fontWeight: 600, background: "#FFFFFF" }}
+                    className="m-select"
+                    style={{ padding: "8px 10px", fontSize: "14px" }}
                   >
                     {availableSubjects.map((sub) => (
                       <option key={sub.slug} value={sub.slug}>
@@ -139,48 +141,48 @@ export default function MobileLearn() {
                 style={{
                   marginTop: "12px",
                   padding: "12px",
-                  borderRadius: "10px",
+                  borderRadius: "12px",
                   background: "#EFF6FF",
                   border: "1px solid #BFDBFE",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  gap: "10px",
                   textDecoration: "none",
+                  minHeight: "48px",
                 }}
               >
                 <div style={{ minWidth: 0 }}>
-                  <span style={{ fontSize: "10.5px", fontWeight: 800, color: "#1D4ED8", display: "block" }}>
-                    RESUME PREVIOUS LESSON
+                  <span style={{ fontSize: "11px", fontWeight: 800, color: "#1D4ED8", display: "block" }}>
+                    CONTINUE PREVIOUS LESSON
                   </span>
-                  <strong style={{ fontSize: "13.5px", color: "#0B2144", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <strong style={{ fontSize: "14px", color: "#0B2144", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {latestTopicSession.topic_title}
                   </strong>
                 </div>
                 <span style={{ color: "#2563EB", fontWeight: 800, fontSize: "13px", flexShrink: 0 }}>
-                  Continue →
+                  Resume →
                 </span>
               </Link>
             )}
           </div>
 
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search topics..."
-            style={{
-              width: "100%",
-              padding: "11px 14px",
-              borderRadius: "10px",
-              border: "1px solid #CBD5E1",
-              fontSize: "14px",
-              background: "#FFFFFF",
-              marginBottom: "14px",
-            }}
-          />
+          <div>
+            <label htmlFor="m-learn-search" className="m-label">
+              Find a topic
+            </label>
+            <input
+              id="m-learn-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search topics..."
+              className="m-input"
+            />
+          </div>
 
           {loading && (
-            <div className="cls-card" style={{ textAlign: "center", padding: "32px 16px" }}>
+            <div className="m-card" style={{ textAlign: "center", padding: "28px 16px" }}>
               <div className="cls-thinking-bar" style={{ margin: "0 auto" }}>
                 <span className="cls-pulse-dot" />
                 Loading topics...
@@ -189,10 +191,10 @@ export default function MobileLearn() {
           )}
 
           {!loading && error && (
-            <div className="cls-error-banner">
-              <span>{error}</span>
-              <button type="button" onClick={loadData} className="cls-btn cls-btn-outline cls-btn-sm">
-                Retry
+            <div className="m-alert m-alert-error" style={{ display: "grid", gap: "10px" }}>
+              <span>We could not load topics right now. Please check your internet connection and try again.</span>
+              <button type="button" onClick={loadData} className="m-btn m-btn-danger m-btn-sm m-btn-full">
+                Try Again
               </button>
             </div>
           )}
@@ -203,25 +205,29 @@ export default function MobileLearn() {
                 <Link
                   key={topic.id}
                   to={`/dashboard/${activeExam}/subjects/${subject}/learn/${topic.id}`}
-                  className="cls-card"
-                  style={{ textDecoration: "none", color: "inherit", padding: "16px" }}
+                  className="m-card m-card-interactive"
+                  style={{ textDecoration: "none", color: "inherit", padding: "16px", display: "grid", gap: "6px" }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-                    <span style={{ fontSize: "11.5px", fontWeight: 800, color: "#2563EB" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 800, color: "#2563EB" }}>
                       TOPIC {String(topic.topic_order || index + 1).padStart(2, "0")}
                     </span>
                     <LearningStateBadge state={topic.learning_state} />
                   </div>
-                  <h3 style={{ margin: "0 0 4px", fontSize: "15.5px", fontWeight: 800, color: "#0B2144" }}>
+                  <h3 className="m-h3" style={{ color: "#0B2144" }}>
                     {topic.title}
                   </h3>
-                  <p style={{ margin: "0 0 10px", fontSize: "13px", color: "#64748B" }}>
+                  <p className="m-support">
                     {topic.description || "Study with your interactive AI teacher."}
                   </p>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#475569", alignItems: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", color: "#475569", alignItems: "center", marginTop: "4px" }}>
                     <span>{topic.subtopic_count || 0} subtopics</span>
                     <strong style={{ color: "#2563EB" }}>
-                      {topic.learning_state === "not_started" ? "Start →" : "Continue →"}
+                      {topic.learning_state === "mastered"
+                        ? "Review Lesson →"
+                        : topic.learning_state === "not_started"
+                        ? "Start Lesson →"
+                        : "Continue Lesson →"}
                     </strong>
                   </div>
                 </Link>

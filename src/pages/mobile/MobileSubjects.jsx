@@ -1,43 +1,49 @@
-import { useEffect, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { useEffect, useState, useCallback } from "react";
+import { Link, useParams } from "react-router-dom";
 import { isProductActivated, FREE_SUBJECTS } from "../../components/ActivationLock";
 import { FaLock } from "react-icons/fa";
+import MobileHeader from "../../components/mobile/MobileHeader";
+import { MobileLockSheet } from "../../components/mobile/MobileSheet";
+import {
+  MobileLoadingState,
+  MobileErrorState,
+  MobileEmptyState,
+} from "../../components/mobile/MobileStatusCard";
 
 function MobileSubjects() {
-  const navigate = useNavigate();
-  const { exam } = useParams();
+  const { exam = "waec" } = useParams();
 
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [lockedSubject, setLockedSubject] = useState(null);
 
-  useEffect(() => {
-    async function fetchSubjects() {
-      try {
-        setLoading(true);
-        setError("");
+  const fetchSubjects = useCallback(async () => {
+    if (!exam) return;
+    try {
+      setLoading(true);
+      setError("");
 
-        const response = await fetch(`/api/exams/${exam}/subjects`);
-        const data = await response.json();
+      const response = await fetch(`/api/exams/${exam}/subjects`);
+      const data = await response.json();
 
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Failed to load subjects");
-        }
-
-        setSubjects(data.subjects || []);
-      } catch (error) {
-        console.error("Subjects loading error:", error);
-        setError("Unable to load subjects. Please make sure the EduDrill server is running.");
-      } finally {
-        setLoading(false);
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not load subjects.");
       }
-    }
 
-    if (exam) {
-      fetchSubjects();
+      setSubjects(data.subjects || []);
+    } catch (err) {
+      console.error("Subjects loading error:", err);
+      setError("We could not load subjects right now. Please check your internet connection and try again.");
+    } finally {
+      setLoading(false);
     }
   }, [exam]);
+
+  useEffect(() => {
+    fetchSubjects();
+  }, [fetchSubjects]);
 
   const examName = exam ? exam.toUpperCase() : "EXAM";
 
@@ -50,15 +56,13 @@ function MobileSubjects() {
     "Other Subjects",
   ];
 
-  const filteredSubjects = subjects.filter(subject => 
+  const filteredSubjects = subjects.filter((subject) =>
     subject.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const groupedSubjects = filteredSubjects.reduce((groups, subject) => {
     const group = subject.subject_group || "Other Subjects";
-    if (!groups[group]) {
-      groups[group] = [];
-    }
+    if (!groups[group]) groups[group] = [];
     groups[group].push(subject);
     return groups;
   }, {});
@@ -70,188 +74,177 @@ function MobileSubjects() {
   });
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to={`/dashboard/${exam}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-          ←
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>{examName} Subjects</strong>
-        </div>
-        <div style={{ width: '24px' }} /> {/* Spacer */}
-      </header>
+    <main className="m-shell m-shell-with-nav">
+      <MobileHeader
+        title={`${examName} Subjects`}
+        subtitle="Pick a subject to start learning"
+        backTo={`/dashboard/${exam}`}
+        backLabel={`Back to ${examName} Home`}
+      />
 
-      <div style={{ padding: '24px 16px' }}>
-        
-        {/* HERO SECTION */}
-        <div style={{ marginBottom: '24px', textAlign: 'center' }}>
-          <h1 style={{ fontSize: '24px', color: '#1e293b', marginBottom: '8px', fontWeight: '800' }}>Choose Subject</h1>
-          <p style={{ fontSize: '14px', color: '#64748b', lineHeight: '1.5' }}>
-            Select a subject and begin your {examName} preparation journey.
-          </p>
-        </div>
-
-        {/* SEARCH BAR */}
-        <div style={{ marginBottom: '16px', display: 'flex', gap: '8px' }}>
+      <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+        {/* Quick shortcuts */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "8px" }}>
           <Link
             to={`/dashboard/${exam}/learn`}
-            style={{
-              flex: 1,
-              textAlign: 'center',
-              background: '#2563EB',
-              color: '#FFFFFF',
-              padding: '11px 12px',
-              borderRadius: '12px',
-              fontSize: '13px',
-              fontWeight: '700',
-              textDecoration: 'none'
-            }}
+            className="m-btn m-btn-primary m-btn-sm"
+            style={{ width: "100%" }}
           >
             Continue Learning →
           </Link>
           <Link
             to={`/dashboard/${exam}/learn/insights`}
-            style={{
-              textAlign: 'center',
-              background: '#FFFFFF',
-              color: '#0B2144',
-              border: '1px solid #CBD5E1',
-              padding: '11px 12px',
-              borderRadius: '12px',
-              fontSize: '13px',
-              fontWeight: '700',
-              textDecoration: 'none'
-            }}
+            className="m-btn m-btn-outline m-btn-sm"
           >
-            Insights
+            My Progress
           </Link>
         </div>
 
-        <div style={{ marginBottom: '32px' }}>
-          <input 
-            type="text" 
-            placeholder="Search subjects..." 
+        {/* Accessible Search */}
+        <div>
+          <label htmlFor="m-subject-search" className="m-label">
+            Find a subject
+          </label>
+          <input
+            id="m-subject-search"
+            type="search"
+            placeholder="Type subject name (e.g. Biology, Maths)..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '16px',
-              borderRadius: '16px',
-              border: '2px solid #e2e8f0',
-              fontSize: '16px',
-              outline: 'none',
-              background: 'white',
-              color: '#1e293b',
-              boxSizing: 'border-box'
-            }}
+            className="m-input"
           />
         </div>
 
-        {/* STATE HANDLING */}
-        {loading && (
-          <div style={{ textAlign: 'center', padding: '40px 0' }}>
-            <div style={{ width: '40px', height: '40px', border: '4px solid #e2e8f0', borderTopColor: '#123b72', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 1s linear infinite' }} />
-            <p style={{ color: '#64748b', fontWeight: '600' }}>Loading subjects...</p>
-            <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-          </div>
-        )}
+        {loading ? <MobileLoadingState message={`Loading ${examName} subjects...`} /> : null}
 
-        {!loading && error && (
-          <div style={{ background: '#fee2e2', padding: '24px', borderRadius: '16px', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</div>
-            <h3 style={{ color: '#991b1b', margin: '0 0 8px 0' }}>Error</h3>
-            <p style={{ color: '#b91c1c', fontSize: '14px', margin: '0 0 16px 0' }}>{error}</p>
-            <button 
-              onClick={() => window.location.reload()}
-              style={{ background: '#ef4444', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', fontWeight: 'bold' }}
-            >
-              Try Again
-            </button>
-          </div>
-        )}
+        {!loading && error ? (
+          <MobileErrorState message={error} onRetry={fetchSubjects} />
+        ) : null}
 
-        {!loading && !error && filteredSubjects.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '40px 0' }}>
-            <div style={{ fontSize: '40px', marginBottom: '16px' }}>📚</div>
-            <h3 style={{ color: '#1e293b', margin: '0 0 8px 0' }}>No subjects found</h3>
-            <p style={{ color: '#64748b' }}>Try adjusting your search.</p>
-          </div>
-        )}
+        {!loading && !error && filteredSubjects.length === 0 ? (
+          <MobileEmptyState
+            title="No subject matches your search"
+            message="Check the spelling or clear the search box to see all subjects."
+            action={
+              searchTerm ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  className="m-btn m-btn-secondary m-btn-sm"
+                >
+                  Clear Search
+                </button>
+              ) : null
+            }
+          />
+        ) : null}
 
-        {/* SUBJECT GROUPS */}
-        {!loading && !error && subjects.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+        {!loading && !error && subjects.length > 0 ? (
+          <div style={{ display: "grid", gap: "22px" }}>
             {sortedGroups.map((group) => (
-              <div key={group}>
-                <h2 style={{ fontSize: '14px', textTransform: 'uppercase', color: '#64748b', fontWeight: '800', marginBottom: '16px', letterSpacing: '1px' }}>
+              <section key={group} aria-label={group}>
+                <h2
+                  style={{
+                    fontSize: "13px",
+                    textTransform: "uppercase",
+                    color: "#64748B",
+                    fontWeight: "800",
+                    margin: "0 0 10px 0",
+                    letterSpacing: "0.06em",
+                  }}
+                >
                   {group}
                 </h2>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '16px' }}>
+                <div className="m-subjects-grid">
                   {groupedSubjects[group].map((subject) => {
-                    const isAllowed = isProductActivated() || FREE_SUBJECTS.includes(subject.slug || subject.id);
+                    const isAllowed =
+                      isProductActivated() || FREE_SUBJECTS.includes(subject.slug || subject.id);
+
                     return (
-                    <Link
-                      key={subject.id}
-                      onClick={(e) => {
-                        if (!isAllowed) {
-                          e.preventDefault();
-                          navigate('/activate');
-                        }
-                      }}
-                      to={`/dashboard/${exam}/subjects/${subject.slug}`}
-                      style={{
-                        background: !isAllowed ? '#F8FAFC' : '#FFFFFF',
-                        border: !isAllowed ? '1.5px solid #CBD5E1' : '1.5px solid #E2E8F0',
-                        borderRadius: '16px',
-                        padding: '16px',
-                        textDecoration: 'none',
-                        color: !isAllowed ? '#64748B' : '#0F172A',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        position: 'relative',
-                        boxShadow: '0 2px 6px rgba(11, 33, 68, 0.04)',
-                        opacity: !isAllowed ? 0.8 : 1,
-                        transition: 'all 0.2s ease'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                        <div style={{ fontSize: '32px', background: '#f0f9ff', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '12px', opacity: !isAllowed ? 0.5 : 1 }}>
-                          {subject.icon || "📚"}
+                      <Link
+                        key={subject.id}
+                        to={`/dashboard/${exam}/subjects/${subject.slug}`}
+                        onClick={(e) => {
+                          if (!isAllowed) {
+                            e.preventDefault();
+                            setLockedSubject(subject.name);
+                          }
+                        }}
+                        className="m-card m-card-interactive"
+                        style={{
+                          padding: "14px",
+                          textDecoration: "none",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "10px",
+                          background: isAllowed ? "#FFFFFF" : "#F8FAFC",
+                          borderColor: isAllowed ? "#E2E8F0" : "#CBD5E1",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                          <div
+                            style={{
+                              fontSize: "24px",
+                              background: "#EFF6FF",
+                              width: "44px",
+                              height: "44px",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              borderRadius: "10px",
+                              opacity: isAllowed ? 1 : 0.6,
+                              flexShrink: 0,
+                            }}
+                            aria-hidden="true"
+                          >
+                            {subject.icon || "📚"}
+                          </div>
+                          {!isAllowed ? (
+                            <span className="m-badge m-badge-red">
+                              <FaLock size={10} aria-hidden="true" /> Locked
+                            </span>
+                          ) : subject.is_new ? (
+                            <span className="m-badge m-badge-blue">New</span>
+                          ) : (
+                            <span className="m-badge m-badge-green">Open</span>
+                          )}
                         </div>
-                        {subject.is_new && isAllowed && (
-                          <span style={{ background: '#fee2e2', color: '#ef4444', fontSize: '10px', fontWeight: 'bold', padding: '2px 6px', borderRadius: '8px' }}>
-                            NEW
-                          </span>
-                        )}
-                        {!isAllowed && (
-                          <FaLock style={{ color: '#cbd5e1', fontSize: '20px' }} />
-                        )}
-                      </div>
-                      <h4 style={{ margin: '0 0 8px 0', fontSize: '15px', fontWeight: '700', lineHeight: '1.2' }}>{subject.name}</h4>
-                      
-                      {!isAllowed && (
-                        <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '11px', color: '#ef4444', fontWeight: 'bold' }}>Not yet Activated</span>
+
+                        <h3 className="m-h3" style={{ color: isAllowed ? "#0B2144" : "#475569", fontSize: "15px" }}>
+                          {subject.name}
+                        </h3>
+
+                        <div style={{ marginTop: "auto", fontSize: "13px", fontWeight: 700, color: isAllowed ? "#2563EB" : "#DC2626" }}>
+                          {isAllowed ? "Open Subject →" : "Tap to unlock"}
                         </div>
-                      )}
-                      {isAllowed && (
-                        <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Study</span>
-                          <span style={{ color: '#123b72', fontWeight: 'bold' }}>→</span>
-                        </div>
-                      )}
-                    </Link>
-                  )})}
+                      </Link>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             ))}
           </div>
-        )}
-
+        ) : null}
       </div>
+
+      <style>{`
+        .m-subjects-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        @media (max-width: 359px) {
+          .m-subjects-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+
+      <MobileLockSheet
+        open={Boolean(lockedSubject)}
+        onClose={() => setLockedSubject(null)}
+        subjectName={lockedSubject}
+      />
     </main>
   );
 }

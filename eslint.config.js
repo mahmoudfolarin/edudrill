@@ -5,7 +5,24 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'server/**']),
+  globalIgnores([
+    'dist',
+    'dist/**',
+    'dist_desktop_client',
+    'dist_desktop_client/**',
+    'dist_desktop_installer',
+    'dist_desktop_installer/**',
+    'server/**',
+    'desktop/**',
+    'check*.js',
+    'debug_react.js',
+  ]),
+  {
+    files: ['vite.config.js', 'vite.desktop.config.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
   {
     files: ['**/*.{js,jsx}'],
     extends: [

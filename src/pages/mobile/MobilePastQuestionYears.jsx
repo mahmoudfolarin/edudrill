@@ -1,37 +1,55 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { isProductActivated } from "../../components/ActivationLock";
 import { FaLock } from "react-icons/fa";
+import MobileHeader from "../../components/mobile/MobileHeader";
+import { MobileLockSheet } from "../../components/mobile/MobileSheet";
+import {
+  MobileLoadingState,
+  MobileErrorState,
+  MobileEmptyState,
+} from "../../components/mobile/MobileStatusCard";
 
 export default function MobilePastQuestionYears() {
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject = "" } = useParams();
 
   const [papers, setPapers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [lockedYear, setLockedYear] = useState(null);
 
-  useEffect(() => {
-    async function fetchPastPapers() {
-      try {
-        setLoading(true);
-        setError("");
-        const response = await fetch(`/api/past-papers?exam=${exam.toUpperCase()}&subject=${subject}`);
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || "Failed to load past papers");
-        setPapers(data.papers || []);
-      } catch (err) {
-        console.error(err);
-        setError("Unable to load past papers.");
-      } finally {
-        setLoading(false);
+  const fetchPastPapers = useCallback(async () => {
+    if (!exam || !subject) return;
+    try {
+      setLoading(true);
+      setError("");
+      const response = await fetch(
+        `/api/past-papers?exam=${exam.toUpperCase()}&subject=${subject}`
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not load past papers");
       }
+      setPapers(data.papers || []);
+    } catch (err) {
+      console.error(err);
+      setError("We could not load exam years right now. Please check your internet connection and try again.");
+    } finally {
+      setLoading(false);
     }
-    if (exam && subject) fetchPastPapers();
   }, [exam, subject]);
 
-  const subjectName = papers.length > 0
-    ? papers[0].subject_name
-    : subject?.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  useEffect(() => {
+    fetchPastPapers();
+  }, [fetchPastPapers]);
+
+  const subjectName =
+    papers.length > 0
+      ? papers[0].subject_name
+      : subject
+          .split("-")
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ");
 
   const groupedYears = papers.reduce((groups, paper) => {
     if (!groups[paper.year]) groups[paper.year] = [];
@@ -42,124 +60,146 @@ export default function MobilePastQuestionYears() {
   const years = Object.keys(groupedYears).sort((a, b) => Number(b) - Number(a));
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-      
-      {/* HEADER */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid #f1f5f9' }}>
-        <Link to={`/dashboard/${exam}/past-questions`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-          ←
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <strong style={{ color: '#1e293b', fontSize: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>{subjectName}</strong>
-        </div>
-        <div style={{ width: '24px' }} />
-      </header>
+    <main className="m-shell m-shell-with-nav">
+      <MobileHeader
+        title={subjectName}
+        subtitle={`Step 2 of 3 • ${exam.toUpperCase()} Years`}
+        backTo={`/dashboard/${exam}/past-questions`}
+        backLabel="Back to Past Question Subjects"
+      />
 
-      {/* HERO SECTION */}
-      <div style={{ padding: '32px 24px', background: 'linear-gradient(135deg, #10b981 0%, #047857 100%)', color: 'white', borderRadius: '0 0 32px 32px', boxShadow: '0 10px 30px rgba(16, 185, 129, 0.2)', marginBottom: '32px' }}>
-        <div style={{ display: 'inline-block', background: 'rgba(255,255,255,0.2)', padding: '6px 12px', borderRadius: '20px', fontSize: '10px', fontWeight: '800', letterSpacing: '1px', marginBottom: '16px' }}>
-          STEP 2 • SELECT YEAR
+      <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+        <div>
+          <span className="m-badge m-badge-blue" style={{ marginBottom: "6px" }}>
+            Select Year
+          </span>
+          <h2 className="m-h2" style={{ marginBottom: "4px" }}>
+            Which exam year do you want?
+          </h2>
+          <p className="m-support">
+            {isProductActivated()
+              ? "All available exam years are unlocked for you."
+              : "Recent years are free to try. Activate EduDrill to unlock all older years."}
+          </p>
         </div>
-        <h1 style={{ fontSize: '28px', margin: '0 0 8px 0', fontWeight: '800', lineHeight: 1.2 }}>{subjectName}</h1>
-        <p style={{ fontSize: '14px', margin: 0, opacity: 0.9, lineHeight: 1.5 }}>
-          Select a year to view available examination papers.
-        </p>
-      </div>
-
-      <div style={{ padding: '0 16px' }}>
-        <h2 style={{ fontSize: '18px', fontWeight: '800', color: '#1e293b', marginBottom: '16px' }}>Available Years</h2>
 
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '40px 0' }}>
-            <div style={{ width: '40px', height: '40px', border: '4px solid #e2e8f0', borderTopColor: '#10b981', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 1s linear infinite' }} />
-            <p style={{ color: '#64748b', fontWeight: '600' }}>Loading years...</p>
-            <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-          </div>
+          <MobileLoadingState message="Loading available years..." />
         ) : error ? (
-          <div style={{ background: '#fee2e2', padding: '24px', borderRadius: '16px', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</div>
-            <h3 style={{ color: '#991b1b', margin: '0 0 8px 0' }}>Error</h3>
-            <p style={{ color: '#b91c1c', fontSize: '14px', margin: '0 0 16px 0' }}>{error}</p>
-            <button onClick={() => window.location.reload()} style={{ background: '#ef4444', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', fontWeight: 'bold' }}>Try Again</button>
-          </div>
+          <MobileErrorState message={error} onRetry={fetchPastPapers} />
         ) : years.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px 0', background: 'white', borderRadius: '20px', border: '1px solid #f1f5f9' }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>📅</div>
-            <h3 style={{ color: '#1e293b', margin: '0 0 8px 0', fontSize: '18px', fontWeight: '800' }}>No years available</h3>
-            <p style={{ color: '#64748b', fontSize: '14px', margin: '0 0 24px 0', padding: '0 24px' }}>No papers have been added for this subject yet.</p>
-          </div>
+          <MobileEmptyState
+            title="No years added yet"
+            message={`Past papers for ${subjectName} have not been added yet. Try Topic Practice or ask the AI Tutor instead.`}
+            action={
+              <Link
+                to={`/dashboard/${exam}/practice?subject=${subject}`}
+                className="m-btn m-btn-primary m-btn-full"
+              >
+                Practice Topic Questions
+              </Link>
+            }
+          />
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(1, 1fr)', gap: '16px' }}>
+          <div style={{ display: "grid", gap: "10px" }}>
             {years.map((year, index) => {
               const yearPapers = groupedYears[year] || [];
-              const hasVerified = yearPapers.some(p => p.verification_status === "verified");
+              const hasVerified = yearPapers.some(
+                (p) => p.verification_status === "verified"
+              );
               const isLocked = !isProductActivated() && index >= 4;
 
               if (isLocked) {
                 return (
                   <button
                     key={year}
-                    onClick={() => alert("Not yet Activated. Please activate to unlock this year.")}
+                    type="button"
+                    onClick={() => setLockedYear(`${subjectName} (${year})`)}
+                    className="m-card m-card-interactive"
                     style={{
-                      background: '#f8fafc',
-                      borderRadius: '20px',
-                      padding: '20px',
-                      border: '1px solid #e2e8f0',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '16px',
-                      textAlign: 'left',
-                      cursor: 'not-allowed',
-                      opacity: 0.8
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "14px",
+                      background: "#F8FAFC",
+                      borderColor: "#CBD5E1",
                     }}
                   >
-                    <div style={{ width: '48px', height: '48px', background: '#f1f5f9', color: '#94a3b8', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px' }}>
-                      <FaLock />
+                    <div
+                      style={{
+                        width: "44px",
+                        height: "44px",
+                        borderRadius: "10px",
+                        background: "#F1F5F9",
+                        color: "#64748B",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <FaLock aria-hidden="true" />
                     </div>
                     <div style={{ flex: 1 }}>
-                      <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', color: '#64748b', fontWeight: '800' }}>{year}</h3>
-                      <div style={{ fontSize: '12px', color: '#ef4444', fontWeight: 'bold' }}>
-                        Not yet Activated
-                      </div>
+                      <h3 className="m-h3" style={{ color: "#475569" }}>{year}</h3>
+                      <p className="m-support" style={{ color: "#DC2626", fontWeight: 600 }}>
+                        Locked &middot; Tap to unlock
+                      </p>
                     </div>
                   </button>
-                )
+                );
               }
 
               return (
                 <Link
                   key={year}
                   to={`/dashboard/${exam}/past-questions/${subject}/${year}`}
+                  className="m-card m-card-interactive"
                   style={{
-                    background: 'white',
-                    borderRadius: '20px',
-                    padding: '20px',
-                    textDecoration: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '16px',
-                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
-                    border: '1px solid #f1f5f9'
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "14px",
+                    textDecoration: "none",
                   }}
                 >
-                  <div style={{ width: '48px', height: '48px', background: '#ecfdf5', color: '#10b981', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px' }}>
-                    📅
+                  <div
+                    style={{
+                      width: "48px",
+                      height: "44px",
+                      borderRadius: "10px",
+                      background: "#EFF6FF",
+                      color: "#1D4ED8",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: 800,
+                      fontSize: "15px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {year}
                   </div>
                   <div style={{ flex: 1 }}>
-                    <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', color: '#1e293b', fontWeight: '800' }}>{year}</h3>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>
-                      {yearPapers.length} {yearPapers.length === 1 ? "paper" : "papers"} • {hasVerified ? "Verified" : "Reviewing"}
-                    </div>
+                    <h3 className="m-h3" style={{ color: "#0B2144" }}>{year} Exam Year</h3>
+                    <p className="m-support">
+                      {yearPapers.length} {yearPapers.length === 1 ? "paper" : "papers"} &middot;{" "}
+                      {hasVerified ? "Verified Answers" : "Available"}
+                    </p>
                   </div>
-                  <div style={{ color: '#cbd5e1', fontSize: '20px', fontWeight: 'bold' }}>
-                    ›
-                  </div>
+                  <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800, fontSize: "18px" }}>
+                    →
+                  </span>
                 </Link>
               );
             })}
           </div>
         )}
       </div>
+
+      <MobileLockSheet
+        open={Boolean(lockedYear)}
+        onClose={() => setLockedYear(null)}
+        subjectName={lockedYear}
+      />
     </main>
   );
 }

@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import useMobile from '../hooks/useMobile';
 
 export default function Dictionary({ onClose }) {
+  const { isMobile } = useMobile(768);
   const [word, setWord] = useState('');
   const [definition, setDefinition] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -83,6 +85,96 @@ export default function Dictionary({ onClose }) {
       setLoading(false);
     }
   };
+
+  if (isMobile) {
+    return (
+      <div
+        className="m-sheet-backdrop"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose?.();
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Dictionary"
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-handle" aria-hidden="true" />
+          <div className="m-sheet-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <img src="/assets/icons/dictionary.svg" alt="" style={{ width: '16px', height: '16px', filter: 'invert(12%) sepia(55%) saturate(1800%) hue-rotate(205deg)' }} />
+              <h2 className="m-h3" style={{ color: '#0B2144' }}>Dictionary</h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="m-icon-btn"
+              aria-label="Close dictionary"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="m-sheet-body">
+            <form onSubmit={searchWord} style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+              <label htmlFor="m-dict-word" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+                Word to look up
+              </label>
+              <input
+                id="m-dict-word"
+                type="text"
+                value={word}
+                onChange={(e) => setWord(e.target.value)}
+                placeholder="Type an English word..."
+                className="m-input"
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="m-btn m-btn-primary m-btn-sm"
+                style={{ flexShrink: 0 }}
+              >
+                {loading ? '...' : 'Look up'}
+              </button>
+            </form>
+
+            <div
+              style={{
+                background: '#f8fafc',
+                borderRadius: '12px',
+                padding: '14px',
+                minHeight: '160px',
+                maxHeight: '45dvh',
+                overflowY: 'auto',
+                border: '1px solid #e2e8f0'
+              }}
+            >
+              {loading ? (
+                <div className="m-body" style={{ textAlign: 'center', padding: '24px 0' }}>Looking up meaning...</div>
+              ) : error ? (
+                <div className="m-alert m-alert-error">{error}</div>
+              ) : definition ? (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+                    <h3 style={{ fontWeight: '800', fontSize: '20px', textTransform: 'capitalize', margin: 0, color: '#0B2144' }}>
+                      {definition.word}
+                    </h3>
+                    <span className="m-badge m-badge-blue">AI Meaning</span>
+                  </div>
+                  <div className="m-prose" style={{ whiteSpace: 'pre-wrap' }}>
+                    {definition.text}
+                  </div>
+                </div>
+              ) : (
+                <div className="m-support" style={{ textAlign: 'center', padding: '28px 8px' }}>
+                  Enter any word above to see its meaning and example sentence.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div 

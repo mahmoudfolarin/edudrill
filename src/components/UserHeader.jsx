@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import useMobile from '../hooks/useMobile';
 
 function UserHeader() {
   const location = useLocation();
+  const { isMobile } = useMobile(768);
   const [name] = useState(() => {
     try {
       const stored = localStorage.getItem('student_data');
@@ -15,6 +17,8 @@ function UserHeader() {
     }
     return 'Guest';
   });
+
+  if (isMobile) return null;
 
   // Hide on landing page, onboarding, dedicated exam/practice modes, and fullscreen AI Classroom
   const isClassroomRoom = /\/learn\/\d+(\/|$)/.test(location.pathname);

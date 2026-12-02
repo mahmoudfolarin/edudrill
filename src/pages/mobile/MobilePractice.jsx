@@ -1,12 +1,22 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../../components/ActivationLock";
+import { useEffect, useState, useCallback } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ActivationLock,
+  FREE_SUBJECTS,
+  isProductActivated,
+} from "../../components/ActivationLock";
 import { getUserIdentifier } from "../../utils/userScope";
+import MobileSheet, { MobileConfirmSheet } from "../../components/mobile/MobileSheet";
+import {
+  MobileLoadingState,
+  MobileErrorState,
+} from "../../components/mobile/MobileStatusCard";
 
 export default function MobilePractice() {
-  const { exam, subject, topicId } = useParams();
+  const { exam = "waec", subject = "", topicId } = useParams();
+  const navigate = useNavigate();
   const searchParams = new URLSearchParams(window.location.search);
-  const lessonId = searchParams.get('lessonId');
+  const lessonId = searchParams.get("lessonId");
 
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
@@ -16,40 +26,51 @@ export default function MobilePractice() {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  useEffect(() => {
-    async function fetchQuestions() {
-      try {
-        setLoading(true);
-        setError("");
-        let url = `/api/questions?exam=${exam.toUpperCase()}&topicId=${topicId}`;
-        if (lessonId) {
-          url = `/api/questions/lesson-practice?lessonId=${lessonId}&exam=${exam.toUpperCase()}`;
-        }
-        const response = await fetch(url);
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || "Failed to load questions");
-        setQuestions(data.questions);
-      } catch (err) {
-        console.error(err);
-        setError("Unable to load practice questions.");
-      } finally {
-        setLoading(false);
+  const [showNavigator, setShowNavigator] = useState(false);
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
+  const backToTopic = `/dashboard/${exam}/subjects/${subject}/learn/${topicId}`;
+
+  const fetchQuestions = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+      let url = `/api/questions?exam=${exam.toUpperCase()}&topicId=${topicId}`;
+      if (lessonId) {
+        url = `/api/questions/lesson-practice?lessonId=${lessonId}&exam=${exam.toUpperCase()}`;
       }
+      const response = await fetch(url);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not load questions");
+      }
+      setQuestions(data.questions || []);
+    } catch (err) {
+      console.error(err);
+      setError(
+        "We could not load practice questions right now. Please check your internet connection and try again."
+      );
+    } finally {
+      setLoading(false);
     }
-    fetchQuestions();
   }, [exam, topicId, lessonId]);
+
+  useEffect(() => {
+    fetchQuestions();
+  }, [fetchQuestions]);
 
   const selectAnswer = (answer) => {
     if (submitted) return;
-    setAnswers(prev => ({ ...prev, [questions[currentIndex].id]: answer }));
+    setAnswers((prev) => ({ ...prev, [questions[currentIndex].id]: answer }));
   };
 
   const nextQuestion = () => {
-    if (currentIndex < questions.length - 1) setCurrentIndex(prev => prev + 1);
+    if (currentIndex < questions.length - 1) setCurrentIndex((prev) => prev + 1);
   };
 
   const previousQuestion = () => {
-    if (currentIndex > 0) setCurrentIndex(prev => prev - 1);
+    if (currentIndex > 0) setCurrentIndex((prev) => prev - 1);
   };
 
   const calculateScore = () => {
@@ -63,15 +84,25 @@ export default function MobilePractice() {
     setSubmitted(true);
     const score = calculateScore();
     const percentage = Math.round((score / questions.length) * 100);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      await fetch('/api/user/performance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      await fetch("/api/user/performance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          exam, subject, type: 'Topic Practice', topic_id: topicId, score, total: questions.length, percentage, user_id: getUserIdentifier()
-        })
+          exam,
+          subject,
+          type: "Topic Practice",
+          topic_id: topicId,
+          score,
+          total: questions.length,
+          percentage,
+          user_id: getUserIdentifier(),
+        }),
       });
-    } catch (err) { console.error("Error saving performance", err); }
+    } catch (err) {
+      console.error("Error saving performance", err);
+    }
   };
 
   const restartPractice = () => {
@@ -83,11 +114,14 @@ export default function MobilePractice() {
   const isAllowed = isProductActivated() || FREE_SUBJECTS.includes(subject);
   if (!isAllowed) {
     return (
-      <main style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
-        <header style={{ background: 'white', padding: '16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50 }}>
-          <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>✕</Link>
-          <div style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>Practice</div>
-          <div style={{ fontSize: '13px', color: 'transparent', fontWeight: '600' }}>0 / 0</div>
+      <main className="m-shell" style={{ display: "flex", flexDirection: "column" }}>
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={backToTopic} className="m-icon-btn" aria-label="Back to topic">
+              ✕
+            </Link>
+            <h1 className="m-header-title">Topic Practice</h1>
+          </div>
         </header>
         <ActivationLock isAllowed={false} />
       </main>
@@ -96,24 +130,27 @@ export default function MobilePractice() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc' }}>
-        <div style={{ fontSize: '48px', animation: 'bounce 1s infinite' }}>📝</div>
-        <h2 style={{ marginTop: '16px', color: '#1e293b' }}>Loading practice...</h2>
-        <style>{`@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }`}</style>
-      </div>
+      <main className="m-shell" style={{ padding: "24px 16px" }}>
+        <MobileLoadingState message="Loading practice questions..." />
+      </main>
     );
   }
 
   if (error || questions.length === 0) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f8fafc', padding: '24px', textAlign: 'center' }}>
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>{error ? "⚠️" : "📚"}</div>
-        <h2 style={{ color: error ? '#991b1b' : '#1e293b', margin: '0 0 8px 0' }}>
-          {error ? "Unable to load practice" : "No questions available"}
-        </h2>
-        <p style={{ color: '#64748b' }}>{error || "There are currently no practice questions available for this topic."}</p>
-        <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ marginTop: '16px', background: '#123b72', color: 'white', padding: '12px 24px', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold' }}>Back to Topic</Link>
-      </div>
+      <main className="m-shell" style={{ padding: "24px 16px", display: "grid", gap: "16px", alignContent: "start" }}>
+        <MobileErrorState
+          title={error ? "Unable to Load Questions" : "No Practice Questions Yet"}
+          message={
+            error ||
+            "Practice questions have not been added for this topic yet. You can ask the AI Teacher to quiz you instead."
+          }
+          onRetry={error ? fetchQuestions : undefined}
+        />
+        <Link to={backToTopic} className="m-btn m-btn-primary m-btn-full">
+          Back to AI Classroom
+        </Link>
+      </main>
     );
   }
 
@@ -122,67 +159,120 @@ export default function MobilePractice() {
     const percentage = Math.round((score / questions.length) * 100);
 
     return (
-      <main style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '40px' }}>
-        {/* Header */}
-        <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', padding: '16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>
-            ←
-          </Link>
-          <strong style={{ color: '#1e293b', fontSize: '16px' }}>Practice Result</strong>
-          <div style={{ width: '24px' }} />
+      <main className="m-shell" style={{ paddingBottom: "40px" }}>
+        <header className="m-header">
+          <div className="m-header-left">
+            <Link to={backToTopic} className="m-icon-btn" aria-label="Back to topic">
+              ←
+            </Link>
+            <div className="m-header-title-wrap">
+              <h1 className="m-header-title">Practice Result</h1>
+              <p className="m-header-subtitle">Check your score &amp; explanations</p>
+            </div>
+          </div>
         </header>
 
-        <div style={{ padding: '24px 16px' }}>
-          {/* Score Card */}
-          <div style={{ background: percentage >= 70 ? 'linear-gradient(135deg, #10b981 0%, #047857 100%)' : percentage >= 50 ? 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)' : 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)', borderRadius: '24px', padding: '32px', color: 'white', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.1)', marginBottom: '32px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '8px' }}>🎯</div>
-            <div style={{ fontSize: '12px', fontWeight: '800', letterSpacing: '1px', marginBottom: '8px', opacity: 0.9 }}>PRACTICE COMPLETE</div>
-            <h1 style={{ margin: '0 0 16px 0', fontSize: '24px', fontWeight: '900' }}>
-              {percentage >= 70 ? "Great work!" : percentage >= 50 ? "Good effort!" : "Keep practising!"}
-            </h1>
-            <div style={{ fontSize: '64px', fontWeight: '900', lineHeight: 1 }}>{percentage}%</div>
-            <div style={{ marginTop: '12px', fontSize: '16px', fontWeight: '600' }}>{score} / {questions.length} Correct</div>
+        <div className="m-container" style={{ display: "grid", gap: "16px" }}>
+          <section
+            style={{
+              background: "#0B2144",
+              borderRadius: "18px",
+              padding: "22px 18px",
+              color: "#FFFFFF",
+              textAlign: "center",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <span
+              className="m-badge"
+              style={{
+                width: "fit-content",
+                margin: "0 auto",
+                background: percentage >= 50 ? "#15803D" : "#DC2626",
+                color: "#FFFFFF",
+                border: "none",
+              }}
+            >
+              {percentage >= 70
+                ? "GREAT WORK"
+                : percentage >= 50
+                ? "GOOD EFFORT"
+                : "KEEP PRACTISING"}
+            </span>
+            <div style={{ fontSize: "48px", fontWeight: 900, lineHeight: 1 }}>
+              {percentage}%
+            </div>
+            <p style={{ margin: 0, fontSize: "16px", color: "#DBEAFE", fontWeight: 700 }}>
+              {score} out of {questions.length} correct
+            </p>
+          </section>
+
+          <div style={{ display: "grid", gap: "10px" }}>
+            <button
+              type="button"
+              onClick={restartPractice}
+              className="m-btn m-btn-primary m-btn-full"
+            >
+              Try Again
+            </button>
+            <Link to={backToTopic} className="m-btn m-btn-outline m-btn-full">
+              Back to AI Classroom
+            </Link>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', marginBottom: '32px' }}>
-            <button onClick={restartPractice} style={{ flex: 1, background: '#123b72', color: 'white', border: 'none', padding: '16px', borderRadius: '16px', fontWeight: '800', fontSize: '15px' }}>Try Again</button>
-            <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ flex: 1, background: '#e2e8f0', color: '#1e293b', border: 'none', padding: '16px', borderRadius: '16px', fontWeight: '800', fontSize: '15px', textDecoration: 'none', textAlign: 'center' }}>Back to Topic</Link>
-          </div>
-
-          {/* Review */}
-          <h2 style={{ fontSize: '18px', fontWeight: '800', color: '#1e293b', marginBottom: '16px' }}>Review your answers</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <h2 className="m-h2" style={{ marginTop: "6px" }}>
+            Review Your Answers
+          </h2>
+          <div style={{ display: "grid", gap: "12px" }}>
             {questions.map((q, i) => {
               const uAns = answers[q.id];
               const isCorrect = uAns === q.correct_answer;
               return (
-                <div key={q.id} style={{ background: 'white', borderRadius: '16px', padding: '20px', border: `1px solid ${isCorrect ? '#a7f3d0' : '#fecaca'}`, boxShadow: '0 4px 6px rgba(0,0,0,0.02)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                    <span style={{ fontWeight: '800', color: '#64748b' }}>Q {i + 1}</span>
-                    <span style={{ width: '24px', height: '24px', borderRadius: '50%', background: isCorrect ? '#10b981' : '#ef4444', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>
-                      {isCorrect ? '✓' : '✕'}
+                <article
+                  key={q.id}
+                  className="m-card"
+                  style={{
+                    borderColor: isCorrect ? "#BBF7D0" : "#FECACA",
+                    display: "grid",
+                    gap: "10px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ color: "#0B2144", fontSize: "13px" }}>
+                      Question {i + 1}
+                    </strong>
+                    <span className={`m-badge ${isCorrect ? "m-badge-green" : "m-badge-red"}`}>
+                      {isCorrect ? "Correct" : uAns ? "Incorrect" : "Skipped"}
                     </span>
                   </div>
-                  <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 16px 0', lineHeight: 1.4 }} dangerouslySetInnerHTML={{ __html: q.question_text }}></h3>
-                  
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ background: isCorrect ? '#ecfdf5' : '#fef2f2', padding: '12px', borderRadius: '8px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 'bold', color: isCorrect ? '#059669' : '#dc2626', textTransform: 'uppercase' }}>Your Answer</span>
-                      <div style={{ fontSize: '14px', color: '#1e293b', fontWeight: '600', marginTop: '4px' }} dangerouslySetInnerHTML={{ __html: uAns || 'Not answered' }}></div>
+
+                  <div
+                    className="m-prose"
+                    style={{ fontSize: "14.5px", fontWeight: 600 }}
+                    dangerouslySetInnerHTML={{ __html: q.question_text }}
+                  />
+
+                  <div style={{ display: "grid", gap: "6px", fontSize: "13.5px" }}>
+                    <div className={`m-alert ${isCorrect ? "m-alert-success" : "m-alert-error"}`}>
+                      <strong>Your Answer:</strong>{" "}
+                      <span dangerouslySetInnerHTML={{ __html: uAns || "Not answered" }} />
                     </div>
                     {!isCorrect && (
-                      <div style={{ background: '#f0f9ff', padding: '12px', borderRadius: '8px' }}>
-                        <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#0284c7', textTransform: 'uppercase' }}>Correct Answer</span>
-                        <div style={{ fontSize: '14px', color: '#1e293b', fontWeight: '600', marginTop: '4px' }} dangerouslySetInnerHTML={{ __html: q.correct_answer }}></div>
+                      <div className="m-alert m-alert-info">
+                        <strong>Correct Answer:</strong>{" "}
+                        <span dangerouslySetInnerHTML={{ __html: q.correct_answer }} />
                       </div>
                     )}
                   </div>
+
                   {q.explanation && (
-                    <div style={{ marginTop: '16px', background: '#f8fafc', padding: '12px', borderRadius: '8px', fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-                      <strong>Explanation:</strong> <span dangerouslySetInnerHTML={{ __html: q.explanation }}></span>
+                    <div className="m-alert m-alert-info" style={{ fontSize: "13.5px" }}>
+                      <strong>Explanation:</strong>{" "}
+                      <span dangerouslySetInnerHTML={{ __html: q.explanation }} />
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
@@ -194,64 +284,132 @@ export default function MobilePractice() {
   const question = questions[currentIndex];
   if (!question) return null;
 
+  const answeredCount = questions.filter((q) => Boolean(answers[q.id])).length;
   const options = [
     { letter: "A", text: question.option_a },
     { letter: "B", text: question.option_b },
     { letter: "C", text: question.option_c },
     { letter: "D", text: question.option_d },
-  ];
-
-
+  ].filter((o) => o.text);
 
   return (
-    <main style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
+    <main
+      className="m-shell"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100dvh",
+        overflow: "hidden",
+      }}
+    >
       {/* Header */}
-      <header style={{ background: 'white', padding: '16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 50 }}>
-        <Link to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`} style={{ textDecoration: 'none', color: '#64748b', fontSize: '24px', fontWeight: 'bold' }}>✕</Link>
-        <div style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>Practice</div>
-        <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>{currentIndex + 1} / {questions.length}</div>
+      <header className="m-header">
+        <div className="m-header-left">
+          <button
+            type="button"
+            onClick={() => setShowExitConfirm(true)}
+            className="m-icon-btn"
+            aria-label="Leave practice"
+          >
+            ✕
+          </button>
+          <div className="m-header-title-wrap">
+            <h1 className="m-header-title">Topic Practice</h1>
+            <p className="m-header-subtitle">
+              Question {currentIndex + 1} of {questions.length}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowNavigator(true)}
+          className="m-btn m-btn-outline m-btn-sm"
+        >
+          Grid ({answeredCount}/{questions.length})
+        </button>
       </header>
 
       {/* Progress Bar */}
-      <div style={{ height: '4px', background: '#e2e8f0', width: '100%' }}>
-        <div style={{ height: '100%', width: `${((currentIndex + 1) / questions.length) * 100}%`, background: '#123b72', transition: 'width 0.3s ease' }}></div>
+      <div style={{ height: "4px", background: "#E2E8F0", width: "100%", flexShrink: 0 }}>
+        <div
+          style={{
+            height: "100%",
+            width: `${((currentIndex + 1) / questions.length) * 100}%`,
+            background: "#2563EB",
+            transition: "width 0.2s ease",
+          }}
+        />
       </div>
 
       {/* Question Area */}
-      <div style={{ flex: 1, padding: '24px 16px', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'inline-block', background: '#e0e7ff', color: '#3730a3', padding: '4px 12px', borderRadius: '12px', fontSize: '10px', fontWeight: '800', marginBottom: '12px' }}>
-            {question.difficulty || 'GENERAL'}
-          </div>
-          <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', lineHeight: 1.5, margin: 0 }} dangerouslySetInnerHTML={{ __html: question.question_text }}></h2>
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          padding: "16px",
+          display: "grid",
+          gap: "16px",
+          alignContent: "start",
+        }}
+      >
+        <div className="m-card" style={{ display: "grid", gap: "10px" }}>
+          <span className="m-badge m-badge-blue" style={{ width: "fit-content" }}>
+            {question.difficulty || "PRACTICE"}
+          </span>
+          <div
+            className="m-prose"
+            style={{ fontSize: "16px", fontWeight: 700, color: "#0B2144" }}
+            dangerouslySetInnerHTML={{ __html: question.question_text }}
+          />
         </div>
 
-        {/* Options */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
+        <div style={{ display: "grid", gap: "10px" }}>
           {options.map((opt) => {
             const selected = answers[question.id] === opt.letter;
             return (
               <button
                 key={opt.letter}
+                type="button"
                 onClick={() => selectAnswer(opt.letter)}
+                aria-pressed={selected}
                 style={{
-                  background: selected ? '#123b72' : 'white',
-                  color: selected ? 'white' : '#1e293b',
-                  border: `2px solid ${selected ? '#123b72' : '#e2e8f0'}`,
-                  borderRadius: '16px',
-                  padding: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '16px',
-                  textAlign: 'left',
-                  transition: 'all 0.2s ease',
-                  boxShadow: selected ? '0 4px 10px rgba(18, 59, 114, 0.2)' : 'none'
+                  minHeight: "52px",
+                  background: selected ? "#EFF6FF" : "#FFFFFF",
+                  color: "#0F172A",
+                  border: `2px solid ${selected ? "#2563EB" : "#CBD5E1"}`,
+                  borderRadius: "14px",
+                  padding: "12px 14px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "12px",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  width: "100%",
                 }}
               >
-                <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: selected ? 'white' : '#f1f5f9', color: selected ? '#123b72' : '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '14px', flexShrink: 0 }}>
+                <div
+                  style={{
+                    width: "32px",
+                    height: "32px",
+                    borderRadius: "50%",
+                    background: selected ? "#2563EB" : "#F1F5F9",
+                    color: selected ? "#FFFFFF" : "#334155",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: "14px",
+                    flexShrink: 0,
+                  }}
+                >
                   {opt.letter}
                 </div>
-                <div style={{ fontSize: '15px', fontWeight: selected ? '600' : '500', lineHeight: 1.4 }} dangerouslySetInnerHTML={{ __html: opt.text }}></div>
+                <div
+                  className="m-prose"
+                  style={{ fontSize: "15px", fontWeight: selected ? 700 : 500, flex: 1 }}
+                  dangerouslySetInnerHTML={{ __html: opt.text }}
+                />
               </button>
             );
           })}
@@ -259,30 +417,121 @@ export default function MobilePractice() {
       </div>
 
       {/* Bottom Nav */}
-      <div style={{ padding: '16px', background: 'white', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '12px' }}>
+      <div
+        style={{
+          padding: "10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px",
+          background: "#FFFFFF",
+          borderTop: "1px solid #E2E8F0",
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: "10px",
+          flexShrink: 0,
+        }}
+      >
         <button
+          type="button"
           onClick={previousQuestion}
           disabled={currentIndex === 0}
-          style={{ flex: 1, padding: '16px', background: '#f1f5f9', color: '#64748b', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', opacity: currentIndex === 0 ? 0.5 : 1 }}
+          className="m-btn m-btn-outline"
         >
-          Previous
+          ← Previous
         </button>
         {currentIndex === questions.length - 1 ? (
           <button
-            onClick={submitPractice}
-            style={{ flex: 1, padding: '16px', background: '#10b981', color: 'white', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', boxShadow: '0 4px 10px rgba(16, 185, 129, 0.3)' }}
+            type="button"
+            onClick={() => setShowSubmitConfirm(true)}
+            className="m-btn m-btn-primary"
           >
-            Submit
+            Submit Practice
           </button>
         ) : (
           <button
+            type="button"
             onClick={nextQuestion}
-            style={{ flex: 1, padding: '16px', background: '#123b72', color: 'white', border: 'none', borderRadius: '16px', fontWeight: '800', fontSize: '15px', boxShadow: '0 4px 10px rgba(18, 59, 114, 0.2)' }}
+            className="m-btn m-btn-primary"
           >
-            Next
+            Next →
           </button>
         )}
       </div>
+
+      <MobileSheet
+        open={showNavigator}
+        onClose={() => setShowNavigator(false)}
+        title="Questions Map"
+      >
+        <div style={{ display: "grid", gap: "14px" }}>
+          <p className="m-support">
+            Blue = Answered ({answeredCount}) &middot; Outline = Not answered yet (
+            {questions.length - answeredCount})
+          </p>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+              gap: "8px",
+            }}
+          >
+            {questions.map((q, idx) => {
+              const isAnswered = Boolean(answers[q.id]);
+              const isCurrent = idx === currentIndex;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    setCurrentIndex(idx);
+                    setShowNavigator(false);
+                  }}
+                  style={{
+                    minHeight: "44px",
+                    borderRadius: "10px",
+                    fontWeight: 700,
+                    fontSize: "14px",
+                    border: isCurrent ? "2px solid #0B2144" : "1px solid #CBD5E1",
+                    background: isAnswered ? "#2563EB" : "#FFFFFF",
+                    color: isAnswered ? "#FFFFFF" : "#0B2144",
+                    cursor: "pointer",
+                  }}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNavigator(false);
+              setShowSubmitConfirm(true);
+            }}
+            className="m-btn m-btn-navy m-btn-full"
+          >
+            Submit Answers
+          </button>
+        </div>
+      </MobileSheet>
+
+      <MobileConfirmSheet
+        open={showSubmitConfirm}
+        onClose={() => setShowSubmitConfirm(false)}
+        onConfirm={submitPractice}
+        title="Submit Practice?"
+        message={`You have answered ${answeredCount} out of ${questions.length} questions. Ready to see your score?`}
+        confirmLabel="Yes, Check My Score"
+        cancelLabel="Keep Checking"
+      />
+
+      <MobileConfirmSheet
+        open={showExitConfirm}
+        onClose={() => setShowExitConfirm(false)}
+        onConfirm={() => navigate(backToTopic)}
+        title="Leave Practice?"
+        message="If you leave now, your answers will not be saved."
+        confirmLabel="Yes, Leave"
+        cancelLabel="Continue Practice"
+        danger
+      />
     </main>
   );
 }

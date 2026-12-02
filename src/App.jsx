@@ -38,6 +38,8 @@ import ErrorBoundary from "./components/ErrorBoundary"
 import StudentOnboarding from "./pages/StudentOnboarding"
 import UserHeader from "./components/UserHeader";
 import AdminProtectedRoute from "./components/AdminProtectedRoute";
+import MobileBottomNav from "./components/mobile/MobileBottomNav";
+import MobileProfile from "./pages/mobile/MobileProfile";
 
 function App() {
   useEffect(() => {
@@ -148,8 +150,11 @@ function App() {
   path="/dashboard/:exam/subjects/:subject/ai-tutor/history"
   element={<AITutorHistory />}
 />
+      <Route path="/profile" element={<MobileProfile />} />
+      <Route path="/dashboard/:exam/profile" element={<MobileProfile />} />
       <Route path="*" element={<Home />} />
     </Routes>
+    <MobileBottomNav />
   </> );
 }
 export default App

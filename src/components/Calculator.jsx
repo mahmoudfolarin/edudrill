@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import useMobile from '../hooks/useMobile';
 
 export default function Calculator({ onClose }) {
+  const { isMobile } = useMobile(768);
   const [display, setDisplay] = useState('');
   
   const [position, setPosition] = useState({ 
@@ -95,6 +97,89 @@ export default function Calculator({ onClose }) {
     { label: '.', type: 'number' },
     { label: '=', type: 'primary' }
   ];
+
+  if (isMobile) {
+    return (
+      <div
+        className="m-sheet-backdrop"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose?.();
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Calculator"
+      >
+        <div className="m-sheet">
+          <div className="m-sheet-handle" aria-hidden="true" />
+          <div className="m-sheet-header">
+            <h2 className="m-h3" style={{ color: '#0B2144' }}>Calculator</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="m-icon-btn"
+              aria-label="Close calculator"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="m-sheet-body" style={{ paddingTop: '10px' }}>
+            <div
+              style={{
+                width: '100%',
+                textAlign: 'right',
+                padding: '12px 14px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                marginBottom: '12px',
+                minHeight: '64px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                overflow: 'hidden'
+              }}
+            >
+              <span style={{ fontSize: '30px', fontWeight: '700', color: '#0B2144', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {display || '0'}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+              {buttons.map((btn, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleClick(btn.value || btn.label)}
+                  style={{
+                    minHeight: '48px',
+                    fontWeight: '700',
+                    fontSize: btn.type === 'primary' ? '22px' : '16px',
+                    borderRadius: '10px',
+                    cursor: 'pointer',
+                    background:
+                      btn.type === 'primary'
+                        ? '#2563EB'
+                        : btn.type === 'danger'
+                        ? '#EFF6FF'
+                        : btn.type === 'operator'
+                        ? '#0B2144'
+                        : '#F8FAFC',
+                    color:
+                      btn.type === 'primary' || btn.type === 'operator'
+                        ? '#FFFFFF'
+                        : '#0B2144',
+                    border: btn.type === 'number' ? '1px solid #CBD5E1' : 'none',
+                  }}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div 
