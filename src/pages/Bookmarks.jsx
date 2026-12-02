@@ -1,33 +1,62 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import useMobile from "../hooks/useMobile";
 import MobileBookmarks from "./mobile/MobileBookmarks";
+import DesktopShell from "../components/desktop/DesktopShell";
+import { DesktopConfirmModal } from "../components/desktop/DesktopDialogs";
+import {
+  DesktopLoadingCard,
+  DesktopErrorCard,
+  DesktopEmptyCard,
+} from "../components/desktop/DesktopStatusStates";
 import { getUserIdentifier } from "../utils/userScope";
 
 export default function Bookmarks() {
   const { isMobile } = useMobile();
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject } = useParams();
+  const activeExam = exam.toLowerCase();
+
   const [bookmarks, setBookmarks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [bookmarkToDelete, setBookmarkToDelete] = useState(null);
+
+  const loadBookmarks = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const userId = getUserIdentifier();
+      const res = await fetch(`/api/user/bookmarks?userId=${encodeURIComponent(userId)}`);
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data)) {
+        throw new Error("Could not load bookmarks");
+      }
+      const filtered = data.filter(
+        (b) => b.exam === activeExam && (!subject || b.subject === subject)
+      );
+      setBookmarks(filtered);
+    } catch (err) {
+      console.error("Error fetching bookmarks:", err);
+      setError("We could not load your saved bookmarks right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeExam, subject]);
 
   useEffect(() => {
-    const userId = getUserIdentifier();
-    fetch(`/api/user/bookmarks?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        // Filter bookmarks for current exam and subject
-        const filtered = data.filter(b => b.exam === exam && b.subject === subject);
-        setBookmarks(filtered);
-      })
-      .catch(err => console.error("Error fetching bookmarks:", err));
-  }, [exam, subject]);
+    if (!isMobile) {
+      loadBookmarks();
+    }
+  }, [isMobile, loadBookmarks]);
 
   const removeBookmark = async (lessonId) => {
     try {
       const userId = getUserIdentifier();
-      await fetch(`/api/user/bookmarks/${lessonId}?userId=${encodeURIComponent(userId)}`, {
-        method: 'DELETE'
-      });
-      setBookmarks(prev => prev.filter(b => b.lesson_id !== lessonId));
+      await fetch(
+        `/api/user/bookmarks/${lessonId}?userId=${encodeURIComponent(userId)}`,
+        { method: "DELETE" }
+      );
+      setBookmarks((prev) => prev.filter((b) => b.lesson_id !== lessonId));
     } catch (err) {
       console.error("Error deleting bookmark:", err);
     }
@@ -37,73 +66,149 @@ export default function Bookmarks() {
     return <MobileBookmarks />;
   }
 
-  return (
-    <main className="dashboard-layout" style={{ background: '#f8fafc', minHeight: '100vh', padding: '40px', fontFamily: "'Inter', sans-serif" }}>
-      <header style={{ 
-        background: 'linear-gradient(135deg, #0B2447 0%, #19376D 100%)', 
-        borderRadius: '16px', 
-        padding: '32px 40px', 
-        marginBottom: '32px', 
-        color: 'white',
-        boxShadow: '0 10px 15px -3px rgba(11, 36, 71, 0.2)'
-      }}>
-        <Link to={`/dashboard/${exam}/subjects/${subject}`} style={{ color: '#DCEBFF', textDecoration: 'none', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '14px', marginBottom: '16px' }}>
-          <span style={{ background: 'rgba(255,255,255,0.1)', padding: '6px 12px', borderRadius: '8px' }}>← Back to Subject</span>
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ background: 'rgba(255,255,255,0.1)', padding: '12px', borderRadius: '12px', fontSize: '28px' }}>🔖</div>
-          <div>
-            <h1 style={{ color: 'white', fontSize: '32px', fontWeight: '800', margin: '0 0 8px 0', letterSpacing: '-0.5px' }}>Bookmarked Lessons</h1>
-            <p style={{ color: '#DCEBFF', fontSize: '16px', margin: 0, opacity: 0.9 }}>Review the lessons and topics you saved for later.</p>
-          </div>
-        </div>
-      </header>
+  const subjectLabel = subject
+    ? subject
+      .split("-")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ")
+    : "All Subjects";
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-        {bookmarks.length === 0 ? (
-          <div style={{ padding: '48px', background: 'white', borderRadius: '16px', border: '1px solid #e2e8f0', gridColumn: '1 / -1', textAlign: 'center' }}>
-            <span style={{ fontSize: '48px' }}>🔖</span>
-            <h3 style={{ color: '#0B2447', fontSize: '20px', fontWeight: '700', marginTop: '16px' }}>No bookmarks yet</h3>
-            <p style={{ color: '#64748b', marginTop: '8px' }}>When you bookmark lessons, they will appear here.</p>
+  const breadcrumbs = subject
+    ? [
+      { label: "Dashboard", to: `/dashboard/${activeExam}` },
+      { label: "Subjects", to: `/dashboard/${activeExam}/subjects` },
+      { label: subjectLabel, to: `/dashboard/${activeExam}/subjects/${subject}` },
+      { label: "Bookmarks" },
+    ]
+    : [
+      { label: "Dashboard", to: `/dashboard/${activeExam}` },
+      { label: "Bookmarks" },
+    ];
+
+  return (
+    <DesktopShell
+      exam={activeExam}
+      title={subject ? `${subjectLabel} Bookmarks` : "Saved Bookmarks"}
+      activeSection="bookmarks"
+      breadcrumbs={breadcrumbs}
+      headerActions={
+        <Link
+          to={
+            subject
+              ? `/dashboard/${activeExam}/subjects/${subject}/learn`
+              : `/dashboard/${activeExam}/subjects`
+          }
+          className="d-btn d-btn-primary d-btn-sm"
+        >
+          Browse Lessons →
+        </Link>
+      }
+    >
+      <div style={{ display: "grid", gap: "20px" }}>
+        <div>
+          <h2 className="d-h1" style={{ marginBottom: "6px" }}>
+            Saved Bookmarks
+          </h2>
+          <p className="d-body">
+            Review lessons and study topics you saved for {subjectLabel}.
+          </p>
+        </div>
+
+        {loading && (
+          <DesktopLoadingCard
+            title="Loading saved bookmarks..."
+            message="Fetching the lessons and materials you bookmarked."
+          />
+        )}
+
+        {!loading && error && (
+          <DesktopErrorCard message={error} onRetry={loadBookmarks} />
+        )}
+
+        {!loading && !error && bookmarks.length === 0 && (
+          <DesktopEmptyCard
+            title="You haven't saved any lessons or questions yet."
+            message="Use the bookmark option while studying lessons to save important materials and return here quickly later."
+            action={
+              <Link
+                to={
+                  subject
+                    ? `/dashboard/${activeExam}/subjects/${subject}/learn`
+                    : `/dashboard/${activeExam}/subjects`
+                }
+                className="d-btn d-btn-primary"
+              >
+                Start Learning a Subject →
+              </Link>
+            }
+          />
+        )}
+
+        {!loading && !error && bookmarks.length > 0 && (
+          <div className="d-grid-3">
+            {bookmarks.map((bookmark, idx) => {
+              const targetSubject = bookmark.subject || subject || "general";
+              return (
+                <article
+                  key={bookmark.lesson_id || idx}
+                  className="d-card"
+                  style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}
+                >
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "10px", flexWrap: "wrap" }}>
+                      <span className="d-badge d-badge-blue">
+                        {bookmark.subject_name || targetSubject.replace(/-/g, " ")}
+                      </span>
+                      <span className="d-support" style={{ fontSize: "12px" }}>
+                        Saved {new Date(bookmark.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    {bookmark.topic_title && (
+                      <div className="d-support" style={{ fontWeight: 700, color: "#475569", marginBottom: "4px" }}>
+                        Topic: {bookmark.topic_title}
+                      </div>
+                    )}
+
+                    <h3 className="d-h3">{bookmark.title}</h3>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    <Link
+                      to={`/dashboard/${activeExam}/subjects/${targetSubject}/learn/${bookmark.topic_id}/lesson/${bookmark.lesson_id}`}
+                      className="d-btn d-btn-primary d-btn-sm"
+                      style={{ flex: 1 }}
+                    >
+                      Open Lesson →
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setBookmarkToDelete(bookmark)}
+                      className="d-btn d-btn-danger-outline d-btn-sm"
+                      aria-label={`Remove ${bookmark.title} from bookmarks`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
-        ) : (
-          bookmarks.map((bookmark, idx) => (
-            <div key={idx} style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
-              <div>
-                <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px', color: '#19376D', background: '#e0e7ff', padding: '4px 8px', borderRadius: '4px' }}>
-                  {bookmark.topic_title}
-                </span>
-                <h3 style={{ color: '#0B2447', fontSize: '18px', fontWeight: '700', margin: '12px 0 8px 0', lineHeight: '1.4' }}>
-                  {bookmark.title}
-                </h3>
-                <span style={{ color: '#94a3b8', fontSize: '13px' }}>
-                  Bookmarked on {new Date(bookmark.created_at).toLocaleDateString()}
-                </span>
-              </div>
-              
-              <div style={{ marginTop: 'auto', display: 'flex', gap: '12px' }}>
-                <Link 
-                  to={`/dashboard/${exam}/subjects/${subject}/learn/${bookmark.topic_id}/lesson/${bookmark.lesson_id}`}
-                  style={{ flex: 1, background: '#0B2447', color: 'white', padding: '10px', borderRadius: '8px', textAlign: 'center', textDecoration: 'none', fontWeight: '600', fontSize: '14px', transition: 'background 0.2s' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#19376D'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#0B2447'}
-                >
-                  Read Lesson
-                </Link>
-                <button 
-                  onClick={() => removeBookmark(bookmark.lesson_id)}
-                  style={{ background: '#93c5fd', color: '#93c5fd', border: 'none', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', transition: 'background 0.2s' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#93c5fd'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#93c5fd'}
-                  title="Remove Bookmark"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))
         )}
       </div>
-    </main>
+
+      <DesktopConfirmModal
+        open={Boolean(bookmarkToDelete)}
+        onClose={() => setBookmarkToDelete(null)}
+        onConfirm={() => {
+          if (bookmarkToDelete) removeBookmark(bookmarkToDelete.lesson_id);
+        }}
+        title="Remove Saved Bookmark?"
+        message={`Are you sure you want to remove "${bookmarkToDelete?.title || "this lesson"}" from your bookmarks?`}
+        confirmLabel="Yes, Remove"
+        cancelLabel="Keep Bookmark"
+        danger
+      />
+    </DesktopShell>
   );
 }

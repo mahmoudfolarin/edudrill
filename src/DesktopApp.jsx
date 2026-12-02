@@ -28,7 +28,7 @@ import Performance from "./pages/Performance"
 import ErrorBoundary from "./components/ErrorBoundary"
 import UserHeader from "./components/UserHeader"
 import MobileBottomNav from "./components/mobile/MobileBottomNav"
-import MobileProfile from "./pages/mobile/MobileProfile"
+import Profile from "./pages/Profile"
 
 export default function DesktopApp() {
   const location = useLocation()
@@ -57,6 +57,7 @@ export default function DesktopApp() {
           <Route path="/dashboard/:exam/practice" element={<ErrorBoundary><ExamPractice /></ErrorBoundary>} />
           <Route path="/dashboard/:exam/cbt" element={<ExamCBT />} />
           <Route path="/dashboard/:exam/performance" element={<Performance />} />
+          <Route path="/dashboard/:exam/bookmarks" element={<Bookmarks />} />
           <Route path="/dashboard/:exam/learn" element={<LearnDashboard />} />
           <Route path="/dashboard/:exam/learn/insights" element={<LearningInsights />} />
 
@@ -77,8 +78,8 @@ export default function DesktopApp() {
           <Route path="/dashboard/:exam/ai-tutor" element={<AITutor />} />
           <Route path="/dashboard/:exam/subjects/:subject/ai-tutor" element={<AITutor />} />
           <Route path="/dashboard/:exam/subjects/:subject/ai-tutor/history" element={<AITutorHistory />} />
-          <Route path="/profile" element={<MobileProfile />} />
-          <Route path="/dashboard/:exam/profile" element={<MobileProfile />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/dashboard/:exam/profile" element={<Profile />} />
 
           {/* Security: Reject any admin route in desktop build and redirect home */}
           <Route path="/admin" element={<Navigate to="/" replace />} />

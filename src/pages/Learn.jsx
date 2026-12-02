@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import useMobile from "../hooks/useMobile";
 import MobileLearn from "./mobile/MobileLearn";
+import DesktopShell from "../components/desktop/DesktopShell";
 import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../components/ActivationLock";
 import { LearningStateBadge } from "../components/ClassroomMessageCards";
 import "../styles/classroom.css";
@@ -97,7 +98,10 @@ export default function Learn() {
     if (!matchesSearch) return false;
 
     if (statusFilter === "in_progress") {
-      return topic.learning_state !== "not_started";
+      return topic.learning_state !== "not_started" && topic.learning_state !== "demonstrated_understanding";
+    }
+    if (statusFilter === "completed") {
+      return topic.learning_state === "demonstrated_understanding";
     }
     if (statusFilter === "needs_revision") {
       return (
@@ -112,41 +116,34 @@ export default function Learn() {
     return true;
   });
 
-  const studiedCount = topics.filter((t) => t.learning_state !== "not_started").length;
+  const studiedCount = topics.filter(
+    (t) => t.learning_state !== "not_started" && t.learning_state !== "demonstrated_understanding"
+  ).length;
   const demonstratedCount = topics.filter((t) => t.learning_state === "demonstrated_understanding").length;
   const latestTopicSession = recentSessions[0] || null;
 
   return (
-    <main className="cls-shell">
-      <header className="cls-topbar">
-        <div className="cls-topbar-left">
-          <Link to={`/dashboard/${activeExam}/subjects/${subject}`} className="cls-back-btn">
-            ← {subjectName}
-          </Link>
-          <Link to={`/dashboard/${activeExam}/learn`} className="cls-brand-chip">
-            <div className="cls-brand-mark">E</div>
-            <div>
-              <strong style={{ display: "block", fontSize: "14px" }}>EduDrill AI Classroom</strong>
-              <span style={{ fontSize: "11.5px", color: "#64748B" }}>Topic Selection</span>
-            </div>
-          </Link>
-        </div>
-
-        <div className="cls-topbar-right">
-          <Link to={`/dashboard/${activeExam}/learn`} className="cls-btn cls-btn-outline cls-btn-sm">
-            Learn Dashboard
-          </Link>
-          <Link
-            to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`}
-            className="cls-btn cls-btn-outline cls-btn-sm"
-          >
-            Learning Insights
-          </Link>
-        </div>
-      </header>
-
+    <DesktopShell
+      exam={activeExam}
+      title={`${subjectName} Topics`}
+      activeSection="classroom"
+      breadcrumbs={[
+        { label: "Dashboard", to: `/dashboard/${activeExam}` },
+        { label: "Subjects", to: `/dashboard/${activeExam}/subjects` },
+        { label: subjectName, to: `/dashboard/${activeExam}/subjects/${subject}` },
+        { label: "Topics" },
+      ]}
+      headerActions={
+        <Link
+          to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`}
+          className="d-btn d-btn-secondary d-btn-sm"
+        >
+          Learning Insights
+        </Link>
+      }
+    >
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
-        <div className="cls-container">
+        <div className="cls-container" style={{ padding: 0, maxWidth: "none" }}>
           {/* SELECTORS & PREVIOUS ACTIVITY */}
           <section className="cls-card" style={{ marginBottom: "20px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "18px", flexWrap: "wrap" }}>
@@ -247,26 +244,26 @@ export default function Learn() {
           </section>
 
           {/* SEARCH & FILTERS */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search ${topics.length} ${subjectName} topics...`}
-              style={{
-                flex: "1 1 280px",
-                padding: "10px 14px",
-                borderRadius: "10px",
-                border: "1px solid #CBD5E1",
-                fontSize: "14px",
-                background: "#FFFFFF",
-              }}
-            />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 280px" }}>
+              <label htmlFor="learn-topic-search" className="d-label">
+                Search {subjectName} topics
+              </label>
+              <input
+                id="learn-topic-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${topics.length} ${subjectName} topics...`}
+                className="d-input"
+              />
+            </div>
 
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
               {[
-                { id: "all", label: `All (${topics.length})` },
+                { id: "all", label: `All Topics (${topics.length})` },
                 { id: "in_progress", label: `Started (${studiedCount})` },
+                { id: "completed", label: `Completed (${demonstratedCount})` },
                 { id: "needs_revision", label: "Needs Revision" },
                 { id: "not_started", label: "Not Started" },
               ].map((tab) => (
@@ -362,6 +359,6 @@ export default function Learn() {
           )}
         </div>
       </ActivationLock>
-    </main>
+    </DesktopShell>
   );
 }

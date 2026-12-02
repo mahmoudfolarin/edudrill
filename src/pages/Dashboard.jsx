@@ -1,817 +1,366 @@
 import { Link, useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
-
-import MobileDashboard from "./mobile/MobileDashboard"
-import useMobile from "../hooks/useMobile"
-import { getUserIdentifier } from "../utils/userScope"
+import useMobile from "../hooks/useMobile";
+import MobileDashboard from "./mobile/MobileDashboard";
+import DesktopShell from "../components/desktop/DesktopShell";
+import { DesktopEmptyCard } from "../components/desktop/DesktopStatusStates";
+import { getUserIdentifier } from "../utils/userScope";
+import { fetchLearnDashboard, getStudentKey } from "../utils/classroomApi";
 
 function DesktopDashboard() {
-  const { exam } = useParams()
-  const examName = exam.toUpperCase()
+  const { exam = "waec" } = useParams();
+  const activeExam = exam.toLowerCase();
+  const examName = activeExam.toUpperCase();
 
   const [performances, setPerformances] = useState([]);
   const [bookmarksCount, setBookmarksCount] = useState(0);
+  const [continueSession, setContinueSession] = useState(null);
+  const [recentSessions, setRecentSessions] = useState([]);
+
+  const studentName = (() => {
+    try {
+      const raw = localStorage.getItem("student_data");
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed?.name ? parsed.name.split(" ")[0] : "Student";
+    } catch {
+      return "Student";
+    }
+  })();
 
   useEffect(() => {
-    const userId = getUserIdentifier();
-    if (window.desktopApi) {
-      window.desktopApi.getPerformance(userId)
-        .then(data => {
-          const filtered = (data || []).filter(p => p.exam === exam);
-          setPerformances(filtered);
-        })
-        .catch(err => console.error(err));
-
-      window.desktopApi.getBookmarks(userId)
-        .then(data => {
-          const filtered = (data || []).filter(b => b.exam === exam);
-          setBookmarksCount(filtered.length);
-        })
-        .catch(err => console.error(err));
-      return;
+    try {
+      localStorage.setItem("edudrill_last_exam", activeExam);
+    } catch {
+      // ignore storage errors
     }
 
-    fetch(`/api/user/performance?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        const filtered = data.filter(p => p.exam === exam);
-        setPerformances(filtered);
+    const userId = getUserIdentifier();
+    if (window.desktopApi) {
+      window.desktopApi
+        .getPerformance(userId)
+        .then((data) => {
+          setPerformances((data || []).filter((p) => p.exam === activeExam));
+        })
+        .catch((err) => console.error(err));
+
+      window.desktopApi
+        .getBookmarks(userId)
+        .then((data) => {
+          setBookmarksCount((data || []).filter((b) => b.exam === activeExam).length);
+        })
+        .catch((err) => console.error(err));
+    } else {
+      fetch(`/api/user/performance?userId=${encodeURIComponent(userId)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setPerformances(data.filter((p) => p.exam === activeExam));
+          }
+        })
+        .catch((err) => console.error(err));
+
+      fetch(`/api/user/bookmarks?userId=${encodeURIComponent(userId)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setBookmarksCount(data.filter((b) => b.exam === activeExam).length);
+          }
+        })
+        .catch((err) => console.error(err));
+    }
+
+    fetchLearnDashboard({ studentKey: getStudentKey(), exam: activeExam })
+      .then((res) => {
+        if (res?.continueSession) setContinueSession(res.continueSession);
+        if (Array.isArray(res?.recentSessions)) setRecentSessions(res.recentSessions);
       })
-      .catch(err => console.error(err));
-      
-    fetch(`/api/user/bookmarks?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        const filtered = data.filter(b => b.exam === exam);
-        setBookmarksCount(filtered.length);
-      })
-      .catch(err => console.error(err));
-  }, [exam]);
+      .catch(() => { });
+  }, [activeExam]);
 
   const testsCompleted = performances.length;
   const questionsPracticed = performances.reduce((acc, p) => acc + (p.total || 0), 0);
-  const topicsLearned = [...new Set(performances.map(p => p.topic_id).filter(Boolean))].length;
-  
-  const overallPercentage = testsCompleted > 0 
-    ? Math.round(performances.reduce((acc, p) => acc + p.percentage, 0) / testsCompleted) 
-    : 0;
+  const topicsFromTests = new Set(performances.map((p) => p.topic_id).filter(Boolean)).size;
+  const topicsCompleted = Math.max(topicsFromTests, recentSessions.length);
+  const overallPercentage =
+    testsCompleted > 0
+      ? Math.round(performances.reduce((acc, p) => acc + p.percentage, 0) / testsCompleted)
+      : 0;
 
+  const hasAnyProgress =
+    testsCompleted > 0 || questionsPracticed > 0 || recentSessions.length > 0 || Boolean(continueSession);
 
   return (
-    <main className="dashboard-page">
-
-      {/* =================================
-          HEADER
-      ================================= */}
-
-      <header className="dashboard-header">
-
-        <Link
-          to="/"
-          className="dashboard-brand"
+    <DesktopShell
+      exam={activeExam}
+      title={`${examName} Dashboard`}
+      activeSection="dashboard"
+    >
+      <div style={{ display: "grid", gap: "24px" }}>
+        {/* B. Welcome & C. Learning Progress Summary */}
+        <section
+          className="d-card"
+          style={{
+            display: "grid",
+            gap: "18px",
+            background: "#FFFFFF",
+          }}
         >
-          <div className="dashboard-logo">
-            <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '100%', height: '100%', borderRadius: 'inherit' }} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", flexWrap: "wrap" }}>
+            <div style={{ maxWidth: "660px" }}>
+              <span className="d-badge d-badge-blue" style={{ marginBottom: "8px" }}>
+                Preparing for {examName}
+              </span>
+              <h2 className="d-h1" style={{ marginBottom: "6px" }}>
+                Welcome back, {studentName}! Ready to continue your preparation?
+              </h2>
+              <p className="d-body">
+                {hasAnyProgress
+                  ? "Choose a subject, continue your lessons, or practise past examination questions."
+                  : "You haven't started your preparation yet. Choose a subject to begin."}
+              </p>
+            </div>
+
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <Link to={`/dashboard/${activeExam}/subjects`} className="d-btn d-btn-primary">
+                Browse Subjects →
+              </Link>
+              <Link to="/exams" className="d-btn d-btn-secondary">
+                Switch Exam
+              </Link>
+            </div>
           </div>
 
+          <div className="d-grid-4">
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
+              <strong style={{ display: "block", fontSize: "24px", color: "#2563EB", lineHeight: 1.1 }}>
+                {overallPercentage}%
+              </strong>
+              <span className="d-support" style={{ fontWeight: 600 }}>Average Test Score</span>
+            </div>
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
+              <strong style={{ display: "block", fontSize: "24px", color: "#0B2144", lineHeight: 1.1 }}>
+                {questionsPracticed}
+              </strong>
+              <span className="d-support" style={{ fontWeight: 600 }}>Questions Practised</span>
+            </div>
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
+              <strong style={{ display: "block", fontSize: "24px", color: "#0B2144", lineHeight: 1.1 }}>
+                {topicsCompleted}
+              </strong>
+              <span className="d-support" style={{ fontWeight: 600 }}>Topics Studied</span>
+            </div>
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
+              <strong style={{ display: "block", fontSize: "24px", color: "#0B2144", lineHeight: 1.1 }}>
+                {testsCompleted} <span style={{ fontSize: "13px", color: "#64748B", fontWeight: 600 }}>({bookmarksCount} saved)</span>
+              </strong>
+              <span className="d-support" style={{ fontWeight: 600 }}>Tests Completed</span>
+            </div>
+          </div>
+        </section>
+
+        {/* D. Continue Learning (only shown when actual learning history exists) */}
+        {continueSession && (
+          <section
+            style={{
+              background: "#0B2144",
+              color: "#FFFFFF",
+              borderRadius: "16px",
+              padding: "22px 24px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "20px",
+              flexWrap: "wrap",
+            }}
+            aria-label="Continue your last lesson"
+          >
+            <div>
+              <span
+                style={{
+                  display: "inline-block",
+                  background: "rgba(96, 165, 250, 0.22)",
+                  color: "#DBEAFE",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  fontSize: "11.5px",
+                  fontWeight: 800,
+                  letterSpacing: "0.5px",
+                  marginBottom: "8px",
+                }}
+              >
+                CONTINUE LEARNING
+              </span>
+              <h2 style={{ margin: "0 0 4px 0", fontSize: "22px", fontWeight: 800, color: "#FFFFFF" }}>
+                {continueSession.topic_title}
+              </h2>
+              <p style={{ margin: 0, fontSize: "14.5px", color: "#CBD5E1" }}>
+                Subject: <strong style={{ color: "#FFFFFF" }}>{continueSession.subject_name}</strong> &middot; AI Classroom Part {continueSession.current_part_index || 1}
+              </p>
+            </div>
+
+            <Link
+              to={`/dashboard/${activeExam}/subjects/${continueSession.subject_slug}/learn/${continueSession.topic_id}`}
+              className="d-btn d-btn-primary"
+              style={{ minHeight: "46px", padding: "10px 22px" }}
+            >
+              Continue Learning →
+            </Link>
+          </section>
+        )}
+
+        {/* E. Prioritized Main Learning Actions */}
+        <section style={{ display: "grid", gap: "12px" }}>
           <div>
-            <strong>EduDrill</strong>
-
-            <span>
-              {examName} Preparation
-            </span>
+            <h2 className="d-h2" style={{ marginBottom: "4px" }}>Start Studying</h2>
+            <p className="d-support">Choose Classroom to learn topics, or practise past questions and tests.</p>
           </div>
-        </Link>
 
-        <Link
-          to="/exams"
-          className="back-button"
-        >
-          ← Back to Exam Selection
-        </Link>
-
-      </header>
-
-
-      {/* =================================
-          WELCOME
-      ================================= */}
-
-      <section className="dashboard-welcome">
-
-        <div className="welcome-content">
-
-          <span className="welcome-badge">
-            {examName} PREPARATION
-          </span>
-
-          <h1>
-            Ready to sharpen
-            <span> your skills?</span>
-          </h1>
-
-          <p>
-            Learn, practice, test yourself, work through
-            past questions and track your progress with EduDrill.
-          </p>
-
-        </div>
-
-      </section>
-
-
-      {/* =================================
-          MAIN CONTAINER
-      ================================= */}
-
-      <section className="dashboard-container">
-
-
-        {/* =================================
-            PROGRESS
-        ================================= */}
-
-        <div className="progress-overview">
-
-          <div className="progress-main">
-
-            <div>
-
-              <span className="dashboard-label">
-                OVERALL PROGRESS
+          <div className="d-grid-3">
+            <Link
+              to={`/dashboard/${activeExam}/subjects`}
+              className="d-card d-card-link"
+              style={{ borderColor: "#BFDBFE", background: "#EFF6FF", display: "grid", gap: "10px" }}
+            >
+              <span className="d-badge d-badge-blue" style={{ width: "fit-content" }}>Start Here &middot; Learn</span>
+              <h3 className="d-h3">Classroom</h3>
+              <p className="d-body">Learn subjects and understand topics step by step.</p>
+              <span style={{ color: "#1D4ED8", fontWeight: 800, fontSize: "14px", marginTop: "4px" }}>
+                Open Subjects &amp; Classroom →
               </span>
+            </Link>
 
-              <h2>{overallPercentage}%</h2>
-
-              <p>
-                You haven't started this preparation yet.
-                Choose a subject and begin learning.
-              </p>
-
-            </div>
-
-            <div className="progress-ring">
-
-              <div>
-                <strong>{overallPercentage}%</strong>
-                <span>Complete</span>
-              </div>
-
-            </div>
-
-          </div>
-
-
-          <div className="progress-stats">
-
-            <div>
-              <strong>{questionsPracticed}</strong>
-              <span>Questions Practiced</span>
-            </div>
-
-            <div>
-              <strong>{testsCompleted}</strong>
-              <span>Tests Completed</span>
-            </div>
-
-            <div>
-              <strong>{topicsLearned}</strong>
-              <span>Topics Learned</span>
-            </div>
-
-            <div>
-              <strong>{bookmarksCount}</strong>
-              <span>Bookmarks</span>
-            </div>
-
-          </div>
-
-        </div>
-
-
-        {/* =================================
-            QUICK ACTIONS
-        ================================= */}
-
-        <section className="dashboard-section">
-
-          <div className="dashboard-section-heading">
-
-            <div>
-
-              <span>
-                YOUR PREPARATION
+            <Link
+              to={`/dashboard/${activeExam}/practice`}
+              className="d-card d-card-link"
+              style={{ borderColor: "#BFDBFE", display: "grid", gap: "10px" }}
+            >
+              <span className="d-badge d-badge-blue" style={{ width: "fit-content" }}>Topic Practice</span>
+              <h3 className="d-h3">Practice Questions</h3>
+              <p className="d-body">Test your understanding with practice questions and answer hints.</p>
+              <span style={{ color: "#2563EB", fontWeight: 800, fontSize: "14px", marginTop: "4px" }}>
+                Start Practice →
               </span>
+            </Link>
 
-              <h2>
-                What would you like to do?
-              </h2>
-
-            </div>
-
+            <Link
+              to={`/dashboard/${activeExam}/past-questions`}
+              className="d-card d-card-link"
+              style={{ borderColor: "#BFDBFE", display: "grid", gap: "10px" }}
+            >
+              <span className="d-badge d-badge-blue" style={{ width: "fit-content" }}>Real Papers</span>
+              <h3 className="d-h3">Past Questions</h3>
+              <p className="d-body">Practise questions from previous {examName} examinations.</p>
+              <span style={{ color: "#2563EB", fontWeight: 800, fontSize: "14px", marginTop: "4px" }}>
+                Browse Past Papers →
+              </span>
+            </Link>
           </div>
 
-
-          <div className="dashboard-action-grid">
-
-
-            {/* =================================
-                CLASSROOM
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/subjects`}
-              className="dashboard-action-card learn-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/book.svg" alt="Classroom" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  Classroom
-                </h3>
-
-                <p>
-                  Choose a subject to access lessons,
-                  bookmarks and study tools.
-                </p>
-
-                <span>
-                  Enter Classroom →
-                </span>
-
-              </div>
-
+          {/* Secondary Actions */}
+          <div className="d-grid-4">
+            <Link to={`/dashboard/${activeExam}/cbt`} className="d-card d-card-link" style={{ display: "grid", gap: "6px", borderColor: "#FECACA" }}>
+              <span className="d-badge d-badge-red" style={{ width: "fit-content" }}>Timed Exam</span>
+              <h3 className="d-h3">CBT Tests</h3>
+              <p className="d-support">Take timed examination simulations.</p>
             </Link>
 
-
-            {/* =================================
-                PRACTICE
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/practice`}
-              className="dashboard-action-card practice-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/practice.svg" alt="Practice" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  Practice
-                </h3>
-
-                <p>
-                  Practice questions by subject and topic
-                  to strengthen your knowledge.
-                </p>
-
-                <span>
-                  Start Practicing →
-                </span>
-
-              </div>
-
+            <Link to={`/dashboard/${activeExam}/ai-tutor`} className="d-card d-card-link" style={{ display: "grid", gap: "6px" }}>
+              <span className="d-badge d-badge-blue" style={{ width: "fit-content" }}>Get Help</span>
+              <h3 className="d-h3">AI Tutor</h3>
+              <p className="d-support">Ask questions and get clear explanations.</p>
             </Link>
 
-
-            {/* =================================
-                PAST QUESTIONS
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/past-questions`}
-              className="dashboard-action-card past-questions-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/document.svg" alt="Past Questions" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  Past Questions
-                </h3>
-
-                <p>
-                  Work through verified examination papers
-                  by subject, year and paper.
-                </p>
-
-                <span>
-                  View Past Questions →
-                </span>
-
-              </div>
-
+            <Link to={`/dashboard/${activeExam}/performance`} className="d-card d-card-link" style={{ display: "grid", gap: "6px" }}>
+              <span className="d-badge d-badge-green" style={{ width: "fit-content" }}>Scores</span>
+              <h3 className="d-h3">Performance</h3>
+              <p className="d-support">Track your progress and review answers.</p>
             </Link>
 
-
-            {/* =================================
-                CBT
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/cbt`}
-              className="dashboard-action-card cbt-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/target.svg" alt="CBT" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  CBT Tests
-                </h3>
-
-                <p>
-                  Take timed examination-style tests and
-                  measure your readiness.
-                </p>
-
-                <span>
-                  Take a Test →
-                </span>
-
-              </div>
-
+            <Link to={`/dashboard/${activeExam}/bookmarks`} className="d-card d-card-link" style={{ display: "grid", gap: "6px" }}>
+              <span className="d-badge d-badge-slate" style={{ width: "fit-content" }}>Saved ({bookmarksCount})</span>
+              <h3 className="d-h3">Bookmarks</h3>
+              <p className="d-support">Return to saved lessons and notes.</p>
             </Link>
-
-
-            {/* =================================
-                AI TUTOR
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/ai-tutor`}
-              className="dashboard-action-card ai-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/robot.svg" alt="AI Tutor" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  AI Tutor
-                </h3>
-
-                <p>
-                  Get help understanding difficult concepts
-                  and questions.
-                </p>
-
-                <span>
-                  Ask AI Tutor →
-                </span>
-
-              </div>
-
-            </Link>
-
-            {/* =================================
-                PERFORMANCE
-            ================================= */}
-
-            <Link
-              to={`/dashboard/${exam}/performance`}
-              className="dashboard-action-card performance-card"
-            >
-
-              <div className="action-card-icon">
-                <img src="/assets/icons/document.svg" alt="Performance" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <div className="action-card-content">
-
-                <h3>
-                  Performance
-                </h3>
-
-                <p>
-                  View your scores, analytics, and track your
-                  overall progress.
-                </p>
-
-                <span>
-                  View Analytics →
-                </span>
-
-              </div>
-
-            </Link>
-
           </div>
-
         </section>
 
-
-        {/* =================================
-            PAST QUESTIONS FEATURE
-        ================================= */}
-
-        <section className="dashboard-section">
-
-          <div style={{
-            background: 'linear-gradient(135deg, #0B2447 0%, #19376D 100%)',
-            borderRadius: '24px',
-            padding: '40px',
-            color: 'white',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '24px',
-            boxShadow: '0 20px 25px -5px rgba(11, 36, 71, 0.15)',
-            position: 'relative',
-            overflow: 'hidden'
-          }}>
-
-            <div style={{
-              background: 'rgba(255, 255, 255, 0.1)',
-              width: '48px',
-              height: '48px',
-              borderRadius: '12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: '8px'
-            }}>
-              <img src="/assets/icons/document.svg" alt="Archive" style={{ width: 24, height: 24 }} />
-            </div>
-
-            <div style={{ zIndex: 1 }}>
-              <span style={{
-                color: '#DCEBFF',
-                fontSize: '12px',
-                fontWeight: '700',
-                letterSpacing: '1.5px',
-                textTransform: 'uppercase'
-              }}>
-                EXAMINATION ARCHIVE
-              </span>
-
-              <h2 style={{
-                fontSize: '32px',
-                fontWeight: '800',
-                margin: '8px 0 16px 0',
-                letterSpacing: '-0.5px'
-              }}>
-                Practice {examName} past questions
-              </h2>
-
-              <p style={{
-                color: '#DCEBFF',
-                fontSize: '16px',
-                lineHeight: '1.6',
-                margin: 0,
-                maxWidth: '600px'
-              }}>
-                Choose a subject, select an examination year,
-                and work through the complete paper in its
-                original question order.
-              </p>
-
-              <div style={{
-                display: 'flex',
-                gap: '16px',
-                marginTop: '24px',
-                flexWrap: 'wrap'
-              }}>
-                {['Subject-based', 'Year-based', 'Original question order'].map(point => (
-                  <span key={point} style={{
-                    background: 'rgba(255,255,255,0.1)',
-                    padding: '6px 12px',
-                    borderRadius: '20px',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}>
-                    <span style={{ color: '#60a5fa' }}>✓</span> {point}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <Link
-              to={`/dashboard/${exam}/past-questions`}
-              style={{
-                background: 'white',
-                color: '#0B2447',
-                padding: '14px 28px',
-                borderRadius: '12px',
-                textDecoration: 'none',
-                fontWeight: '700',
-                display: 'inline-block',
-                alignSelf: 'flex-start',
-                marginTop: '8px',
-                transition: 'transform 0.2s ease',
-                zIndex: 1
-              }}
-              onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
-              onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
-            >
-              Browse Papers →
+        {/* Popular Subjects Quick Access */}
+        <section style={{ display: "grid", gap: "12px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h2 className="d-h2">Popular {examName} Subjects</h2>
+            <Link to={`/dashboard/${activeExam}/subjects`} className="d-btn d-btn-secondary d-btn-sm">
+              See All Subjects →
             </Link>
-
-            <div style={{
-              position: 'absolute',
-              right: '-5%',
-              bottom: '-20%',
-              opacity: '0.05',
-              transform: 'rotate(-15deg)',
-              pointerEvents: 'none'
-            }}>
-              <img src="/assets/icons/document.svg" alt="" style={{ width: 200, height: 200 }} />
-            </div>
           </div>
 
+          <div className="d-grid-4">
+            {[
+              { name: "General Mathematics", slug: "general-mathematics" },
+              { name: "English Language", slug: "english-language" },
+              { name: "Biology", slug: "biology" },
+              { name: "Chemistry", slug: "chemistry" },
+            ].map((sub) => (
+              <Link
+                key={sub.slug}
+                to={`/dashboard/${activeExam}/subjects/${sub.slug}`}
+                className="d-card d-card-link"
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "16px" }}
+              >
+                <div>
+                  <strong style={{ display: "block", fontSize: "15px", color: "#0B2144" }}>{sub.name}</strong>
+                  <span className="d-support">Learn &amp; Practise</span>
+                </div>
+                <span aria-hidden="true" style={{ color: "#2563EB", fontWeight: 800 }}>→</span>
+              </Link>
+            ))}
+          </div>
         </section>
 
+        {/* Recent Activity (real data or clear empty state) */}
+        <section style={{ display: "grid", gap: "12px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h2 className="d-h2">Recent Activity</h2>
+            {performances.length > 0 && (
+              <Link to={`/dashboard/${activeExam}/performance`} className="d-btn d-btn-secondary d-btn-sm">
+                View Full History →
+              </Link>
+            )}
+          </div>
 
-        {/* =================================
-            SUBJECTS
-        ================================= */}
-
-        <section className="dashboard-section">
-
-          <div className="dashboard-section-heading">
-
-            <div>
-
-              <span>
-                EXPLORE
-              </span>
-
-              <h2>
-                Your Subjects
-              </h2>
-
-              <p>
-                Choose a subject and start your preparation.
-              </p>
-
+          {performances.length === 0 ? (
+            <DesktopEmptyCard
+              title="No recent tests yet"
+              message="Start learning a topic or complete a practice session to see your recent scores and progress here."
+              action={
+                <Link to={`/dashboard/${activeExam}/subjects`} className="d-btn d-btn-primary">
+                  Choose a Subject to Begin →
+                </Link>
+              }
+            />
+          ) : (
+            <div className="d-grid-3">
+              {performances.slice(0, 3).map((perf, idx) => (
+                <div key={perf.id || idx} className="d-card" style={{ display: "grid", gap: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span className="d-badge d-badge-blue">{perf.type}</span>
+                    <strong style={{ color: perf.percentage >= 50 ? "#15803D" : "#DC2626", fontSize: "16px" }}>
+                      {perf.percentage}%
+                    </strong>
+                  </div>
+                  <h3 className="d-h3" style={{ textTransform: "capitalize" }}>
+                    {(perf.subject || examName).replace(/-/g, " ")}
+                  </h3>
+                  <p className="d-support">
+                    Score: {perf.score} / {perf.total} &middot; {new Date(perf.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              ))}
             </div>
-
-            <Link
-              to={`/dashboard/${exam}/subjects`}
-              className="view-all-button"
-            >
-              View All →
-            </Link>
-
-          </div>
-
-
-          <div className="subject-preview-grid">
-
-
-            {/* GENERAL MATHEMATICS */}
-
-            <Link
-              to={`/dashboard/${exam}/subjects/general-mathematics`}
-              className="subject-preview-card"
-            >
-
-              <div>
-                <img src="/assets/icons/math.svg" alt="Math" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <section>
-
-                <strong>
-                  General Mathematics
-                </strong>
-
-                <span>
-                  Practice & Learn
-                </span>
-
-              </section>
-
-              <b>
-                →
-              </b>
-
-            </Link>
-
-
-            {/* ENGLISH */}
-
-            <Link
-              to={`/dashboard/${exam}/subjects/english-language`}
-              className="subject-preview-card"
-            >
-
-              <div>
-                <img src="/assets/icons/book.svg" alt="English" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <section>
-
-                <strong>
-                  English Language
-                </strong>
-
-                <span>
-                  Practice & Learn
-                </span>
-
-              </section>
-
-              <b>
-                →
-              </b>
-
-            </Link>
-
-
-            {/* BIOLOGY */}
-
-            <Link
-              to={`/dashboard/${exam}/subjects/biology`}
-              className="subject-preview-card"
-            >
-
-              <div>
-                <img src="/assets/icons/biology.svg" alt="Biology" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <section>
-
-                <strong>
-                  Biology
-                </strong>
-
-                <span>
-                  Practice & Learn
-                </span>
-
-              </section>
-
-              <b>
-                →
-              </b>
-
-            </Link>
-
-
-            {/* CHEMISTRY */}
-
-            <Link
-              to={`/dashboard/${exam}/subjects/chemistry`}
-              className="subject-preview-card"
-            >
-
-              <div>
-                <img src="/assets/icons/chemistry.svg" alt="Chemistry" style={{ width: 24, height: 24 }} />
-              </div>
-
-              <section>
-
-                <strong>
-                  Chemistry
-                </strong>
-
-                <span>
-                  Practice & Learn
-                </span>
-
-              </section>
-
-              <b>
-                →
-              </b>
-
-            </Link>
-
-          </div>
-
+          )}
         </section>
-
-
-        {/* =================================
-            RECOMMENDED PRACTICE
-        ================================= */}
-
-        <section className="dashboard-section">
-
-          <div className="recommendation-box">
-
-            <div className="recommendation-icon">
-              <img src="/assets/icons/rocket.svg" alt="Start" style={{ width: 32, height: 32 }} />
-            </div>
-
-            <div className="recommendation-content">
-
-              <span>
-                RECOMMENDED
-              </span>
-
-              <h2>
-                Start your {examName} preparation
-              </h2>
-
-              <p>
-                Select a subject and begin with topic-based
-                practice to build your confidence.
-              </p>
-
-            </div>
-
-            <Link
-              to={`/dashboard/${exam}/subjects`}
-              className="recommendation-button"
-            >
-              Start Now →
-            </Link>
-
-          </div>
-
-        </section>
-
-
-        {/* =================================
-            RECENT ACTIVITY
-        ================================= */}
-
-        <section className="dashboard-section">
-
-          <div className="dashboard-section-heading">
-
-            <div>
-
-              <span>
-                ACTIVITY
-              </span>
-
-              <h2>
-                Recent Activity
-              </h2>
-
-            </div>
-
-          </div>
-
-
-          <div className="empty-activity">
-
-            <div>
-              <img src="/assets/icons/activity.svg" alt="Activity" style={{ width: 32, height: 32 }} />
-            </div>
-
-            <h3>
-              Your activity will appear here
-            </h3>
-
-            <p>
-              Start learning, practicing or taking past
-              questions to see your progress and activity.
-            </p>
-
-          </div>
-
-        </section>
-
-      </section>
-
-
-      {/* =================================
-          FOOTER
-      ================================= */}
-
-      <footer className="dashboard-footer">
-
-        <div className="dashboard-footer-logo">
-
-          <div>
-            <img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: '100%', height: '100%', borderRadius: 'inherit' }} />
-          </div>
-
-          <strong>
-            EduDrill
-          </strong>
-
-        </div>
-
-        <p>
-          Prepare smarter. Practice better. Perform with confidence.
-        </p>
-
-      </footer>
-
-    </main>
-  )
+      </div>
+    </DesktopShell>
+  );
 }
 
 export default function Dashboard() {

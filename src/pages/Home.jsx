@@ -39,9 +39,7 @@ function DesktopHome() {
     <main style={{ 
       display: 'flex', 
       minHeight: '100vh', 
-      height: '100vh', 
       width: '100%', 
-      overflow: 'hidden', 
       background: '#09192f',
       fontFamily: 'inherit'
     }}>
@@ -184,19 +182,17 @@ function DesktopHome() {
       {/* RIGHT HALF: BRAND & ACTION PANEL */}
       {/* ======================================================== */}
       <section style={{ 
-        flex: '0.9', 
-        minWidth: '440px',
+        flex: '0.95', 
+        minWidth: '380px',
         maxWidth: '540px',
-        height: '100%', 
-        overflowY: 'auto',
-        background: 'linear-gradient(175deg, #0e2a56 0%, #0a1b38 45%, #061124 100%)',
+        minHeight: '100vh',
+        background: '#0B2144',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        padding: '36px 44px',
+        padding: '32px 36px',
         boxSizing: 'border-box',
-        boxShadow: '-10px 0 40px rgba(0, 0, 0, 0.35)',
-        borderLeft: '1px solid rgba(255, 255, 255, 0.08)'
+        borderLeft: '1px solid rgba(255, 255, 255, 0.12)'
       }}>
         {/* Main Brand Content */}
         <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
@@ -260,68 +256,43 @@ function DesktopHome() {
           <div style={{ 
             width: '100%', 
             maxWidth: '380px', 
-            background: 'rgba(255, 255, 255, 0.04)', 
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '16px',
-            padding: '16px 20px',
-            marginBottom: '24px',
+            background: 'rgba(255, 255, 255, 0.06)', 
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            borderRadius: '14px',
+            padding: '16px 18px',
+            marginBottom: '22px',
             textAlign: 'left',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', fontSize: '13px' }}>
-              <span style={{ color: '#38bdf8', fontSize: '14px', fontWeight: 'bold' }}>✓</span>
-              <span>Full Coverage: <strong>WAEC • NECO • JAMB • GCE</strong></span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#F1F5F9', fontSize: '14px' }}>
+              <span style={{ color: '#60A5FA', fontWeight: 'bold' }}>✓</span>
+              <span>Prepare for <strong>WAEC, JAMB, NECO &amp; GCE</strong></span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', fontSize: '13px' }}>
-              <span style={{ color: '#38bdf8', fontSize: '14px', fontWeight: 'bold' }}>✓</span>
-              <span>Authentic CBT Exam Practice Simulator</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#F1F5F9', fontSize: '14px' }}>
+              <span style={{ color: '#60A5FA', fontWeight: 'bold' }}>✓</span>
+              <span>Learn step by step with your AI Teacher</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#e2e8f0', fontSize: '13px' }}>
-              <span style={{ color: '#38bdf8', fontSize: '14px', fontWeight: 'bold' }}>✓</span>
-              <span>Instant Grading & Performance Analytics</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#F1F5F9', fontSize: '14px' }}>
+              <span style={{ color: '#60A5FA', fontWeight: 'bold' }}>✓</span>
+              <span>Practise real past papers &amp; timed CBT tests</span>
             </div>
           </div>
 
           {/* Action Buttons */}
           <div style={{ width: '100%', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <button 
+              type="button"
               onClick={() => {
                 const isRegistered = localStorage.getItem("student_registered");
                 navigate(isRegistered ? "/exams" : "/onboarding");
               }} 
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                padding: '15px 28px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)',
-                color: '#ffffff',
-                border: 'none',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                fontSize: '16px',
-                fontWeight: '700',
-                letterSpacing: '0.3px',
-                boxShadow: '0 12px 28px rgba(37, 99, 235, 0.35)',
-                transition: 'transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.boxShadow = '0 16px 36px rgba(37, 99, 235, 0.45)';
-                e.currentTarget.style.filter = 'brightness(1.08)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = '0 12px 28px rgba(37, 99, 235, 0.35)';
-                e.currentTarget.style.filter = 'brightness(1)';
-              }}
+              className="d-btn d-btn-primary"
+              style={{ width: '100%', minHeight: '48px', fontSize: '16px' }}
             >
               <span>Get Started</span>
-              <span style={{ fontSize: '18px' }}>→</span>
+              <span aria-hidden="true">→</span>
             </button>
 
             <Link 
@@ -330,34 +301,23 @@ function DesktopHome() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '13px 24px',
-                borderRadius: '12px',
-                background: 'rgba(255, 255, 255, 0.05)',
-                color: '#cbd5e1',
+                minHeight: '46px',
+                padding: '11px 20px',
+                borderRadius: '10px',
+                background: 'rgba(255, 255, 255, 0.08)',
+                color: '#F8FAFC',
                 textDecoration: 'none',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                fontFamily: 'inherit',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
                 fontSize: '15px',
-                fontWeight: '600',
-                transition: 'background 0.2s ease, border-color 0.2s ease, color 0.2s ease'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
-                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
-                e.currentTarget.style.color = '#ffffff';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                e.currentTarget.style.color = '#cbd5e1';
+                fontWeight: '700',
               }}
             >
-              Activate Product
+              Activate EduDrill
             </Link>
           </div>
 
-          <p style={{ marginTop: '14px', fontSize: '12px', color: '#64748b' }}>
-            Already have your Product Key and Activation Key?
+          <p style={{ marginTop: '14px', fontSize: '13px', color: '#CBD5E1', maxWidth: '360px', lineHeight: 1.5 }}>
+            <strong>First time here?</strong> Click <em>Get Started</em>. Already received an activation code from your school or support? Click <em>Activate EduDrill</em>.
           </p>
         </div>
 

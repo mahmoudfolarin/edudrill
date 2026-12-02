@@ -1,185 +1,218 @@
-import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
-import useMobile from "../hooks/useMobile"
-import MobilePastQuestions from "./mobile/MobilePastQuestions"
+import { useEffect, useState, useCallback } from "react";
+import { Link, useParams } from "react-router-dom";
+import useMobile from "../hooks/useMobile";
+import MobilePastQuestions from "./mobile/MobilePastQuestions";
+import DesktopShell from "../components/desktop/DesktopShell";
+import { DesktopLockModal } from "../components/desktop/DesktopDialogs";
+import {
+  DesktopLoadingCard,
+  DesktopErrorCard,
+  DesktopEmptyCard,
+} from "../components/desktop/DesktopStatusStates";
+import { isProductActivated, FREE_SUBJECTS } from "../components/ActivationLock";
+import { FaLock } from "react-icons/fa";
 
 function PastQuestions() {
-  const { exam } = useParams()
-  const { isMobile } = useMobile()
+  const { exam = "waec" } = useParams();
+  const { isMobile } = useMobile();
+  const activeExam = exam.toLowerCase();
+  const examName = activeExam.toUpperCase();
 
+  const [subjects, setSubjects] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [lockedSubject, setLockedSubject] = useState(null);
 
-  const [subjects, setSubjects] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
+  const fetchSubjects = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await fetch(`/api/exams/${activeExam}/subjects`);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to load subjects");
+      }
+      setSubjects(data.subjects || []);
+    } catch (err) {
+      console.error("Past questions subject error:", err);
+      setError("We could not load subjects right now. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeExam]);
 
   useEffect(() => {
-    async function fetchSubjects() {
-      try {
-        setLoading(true)
-        setError("")
+    fetchSubjects();
+  }, [fetchSubjects]);
 
-       const response = await fetch(
-  `/api/exams/${exam}/subjects`,
-)
-
-        const data = await response.json()
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Failed to load subjects",
-          )
-        }
-
-        setSubjects(data.subjects || [])
-      } catch (error) {
-        console.error("Past questions subject error:", error)
-
-        setError(
-          "Unable to load subjects. Please make sure the EduDrill server is running.",
-        )
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchSubjects()
-  }, [exam])
   if (isMobile) return <MobilePastQuestions />;
 
+  const filtered = subjects.filter((s) =>
+    s.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
+
   return (
-    <main className="past-questions-page">
-      <header className="past-questions-header">
-        <Link
-          to={`/dashboard/${exam}`}
-          className="past-questions-back"
-        >
-          ← Back to {exam.toUpperCase()} Dashboard
-        </Link>
-
-        <Link to="/" className="past-questions-brand">
-          <div className="past-questions-brand-icon"><img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: "100%", height: "100%", borderRadius: "inherit" }} /></div>
-
-          <div>
-            <strong>EduDrill</strong>
-            <span>Smart Exam Preparation</span>
-          </div>
-        </Link>
-      </header>
-
-      <section className="past-questions-container">
-        <div className="past-questions-intro">
-          <div className="past-questions-label">
-            <span>▣</span>
-            PAST QUESTIONS
-          </div>
-
-          <h1>
-            Practice with
-            <br />
-            <span>real examination papers.</span>
-          </h1>
-
-          <p>
-            Select your subject, choose an examination year,
-            and work through the complete paper in its original
-            question order.
-          </p>
-        </div>
-
-        <div className="past-questions-info">
-          <div className="past-questions-info-icon">✓</div>
-
-          <div>
-            <strong>Original paper structure</strong>
-            <p>
-              Questions remain in their original order.
-              Topics are used internally for performance
-              analysis, not for rearranging the paper.
+    <DesktopShell
+      exam={activeExam}
+      title={`${examName} Past Questions`}
+      activeSection="past-questions"
+      breadcrumbs={[
+        { label: "Dashboard", to: `/dashboard/${activeExam}` },
+        { label: "Past Questions" },
+      ]}
+    >
+      <div style={{ display: "grid", gap: "20px" }}>
+        {/* Compact Intro + Clear Steps */}
+        <section className="d-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "20px", flexWrap: "wrap" }}>
+          <div style={{ maxWidth: "680px" }}>
+            <span className="d-badge d-badge-blue" style={{ marginBottom: "8px" }}>
+              Step 1 of 3 &middot; Choose Subject
+            </span>
+            <h2 className="d-h1" style={{ marginBottom: "6px" }}>
+              Practise real {examName} past papers
+            </h2>
+            <p className="d-body">
+              Pick your subject, choose an exam year, and work through original examination questions in order.
             </p>
           </div>
+
+          <Link to={`/dashboard/${activeExam}/practice`} className="d-btn d-btn-secondary">
+            Prefer Custom Topic Questions? →
+          </Link>
+        </section>
+
+        {/* Info Banner */}
+        <div className="d-alert d-alert-info">
+          <strong>Original paper order:</strong> Past papers follow the exact order from the examination year so you practise under real paper structure.
         </div>
 
-        <section className="past-questions-section">
-          <div className="past-questions-section-heading">
-            <div>
-              <span>STEP 1</span>
-              <h2>Choose a subject</h2>
-            </div>
+        {/* Search Field */}
+        <div style={{ maxWidth: "420px" }}>
+          <label htmlFor="d-pq-subject-search" className="d-label">
+            Find a subject
+          </label>
+          <input
+            id="d-pq-subject-search"
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search subjects (e.g. English, Physics, Economics)..."
+            className="d-input"
+          />
+        </div>
 
-            <div className="past-questions-exam">
-              {exam.toUpperCase()}
-            </div>
-          </div>
+        {loading && (
+          <DesktopLoadingCard
+            title="Loading your subjects..."
+            message={`EduDrill is loading ${examName} past question subjects.`}
+          />
+        )}
 
-          {loading && (
-            <div className="past-questions-loading">
-              <div>📚</div>
-              <h3>Loading subjects...</h3>
-              <p>EduDrill is preparing your subjects.</p>
-            </div>
-          )}
+        {!loading && error && (
+          <DesktopErrorCard message={error} onRetry={fetchSubjects} />
+        )}
 
-          {error && (
-            <div className="past-questions-error">
-              <div>!</div>
-              <h3>Unable to load subjects</h3>
-              <p>{error}</p>
-            </div>
-          )}
+        {!loading && !error && filtered.length === 0 && (
+          <DesktopEmptyCard
+            title="No subjects found"
+            message={
+              searchTerm
+                ? "Try clearing your search to see every subject."
+                : "Past question subjects have not been added for this examination yet."
+            }
+            action={
+              searchTerm ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  className="d-btn d-btn-secondary"
+                >
+                  Clear Search
+                </button>
+              ) : null
+            }
+          />
+        )}
 
-          {!loading && !error && subjects.length === 0 && (
-            <div className="past-questions-empty">
-              <div>📚</div>
-              <h3>No subjects available</h3>
-              <p>
-                Subjects for this examination have not been
-                added yet.
-              </p>
-            </div>
-          )}
+        {!loading && !error && filtered.length > 0 && (
+          <div className="d-grid-3">
+            {filtered.map((subject) => {
+              const isAllowed =
+                isProductActivated() ||
+                FREE_SUBJECTS.includes(subject.slug || subject.id);
 
-          {!loading && !error && subjects.length > 0 && (
-            <div className="past-subject-grid">
-              {subjects.map((subject) => (
+              return (
                 <Link
                   key={subject.id}
-                  to={`/dashboard/${exam}/past-questions/${subject.slug}`}
-                  className="past-subject-card"
+                  to={`/dashboard/${activeExam}/past-questions/${subject.slug}`}
+                  onClick={(e) => {
+                    if (!isAllowed) {
+                      e.preventDefault();
+                      setLockedSubject(subject.name);
+                    }
+                  }}
+                  className="d-card d-card-link"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                    minHeight: "148px",
+                    background: isAllowed ? "#FFFFFF" : "#F8FAFC",
+                    borderColor: isAllowed ? "#E2E8F0" : "#CBD5E1",
+                  }}
                 >
-                  <div className="past-subject-icon">
-                    {subject.icon || "📘"}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div
+                      style={{
+                        width: "42px",
+                        height: "42px",
+                        borderRadius: "10px",
+                        background: "#EFF6FF",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "20px",
+                        opacity: isAllowed ? 1 : 0.6,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {subject.icon || "📘"}
+                    </div>
+                    {isAllowed ? (
+                      <span className="d-badge d-badge-slate">
+                        {subject.subject_group || "Subject"}
+                      </span>
+                    ) : (
+                      <span className="d-badge d-badge-red">
+                        <FaLock size={10} aria-hidden="true" /> Activation Required
+                      </span>
+                    )}
                   </div>
 
-                  <div className="past-subject-content">
-                    <span>
-                      {subject.subject_group || "Subject"}
+                  <div>
+                    <h3 className="d-h3" style={{ color: isAllowed ? "#0B2144" : "#475569", marginBottom: "4px" }}>
+                      {subject.name}
+                    </h3>
+                    <span className="d-support" style={{ color: isAllowed ? "#2563EB" : "#DC2626", fontWeight: 700 }}>
+                      {isAllowed ? "Choose Examination Year →" : "Click to see how to unlock →"}
                     </span>
-
-                    <h3>{subject.name}</h3>
-
-                    <p>
-                      View available examination years
-                    </p>
-                  </div>
-
-                  <div className="past-subject-arrow">
-                    →
                   </div>
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      </section>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
-      <footer className="past-questions-footer">
-        <strong>EduDrill</strong>
-        <span>
-          Prepare smarter. Practice better. Perform with confidence.
-        </span>
-      </footer>
-    </main>
-  )
+      <DesktopLockModal
+        open={Boolean(lockedSubject)}
+        onClose={() => setLockedSubject(null)}
+        itemName={lockedSubject}
+      />
+    </DesktopShell>
+  );
 }
 
-export default PastQuestions
+export default PastQuestions;

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import useMobile from "../hooks/useMobile";
+import DesktopShell from "../components/desktop/DesktopShell";
 import "../styles/classroom.css";
 import {
   fetchLearningInsights,
@@ -9,6 +11,7 @@ import {
 import { LearningStateBadge } from "../components/ClassroomMessageCards";
 
 export default function LearningInsights() {
+  const { isMobile } = useMobile();
   const { exam = "waec", subject } = useParams();
   const studentKey = getStudentKey();
 
@@ -44,8 +47,9 @@ export default function LearningInsights() {
     ? `/dashboard/${exam}/subjects/${subject}/learn`
     : `/dashboard/${exam}/learn`;
 
-  return (
-    <main className="cls-shell">
+  const content = (
+    <main className="cls-shell" style={isMobile ? undefined : { minHeight: "auto", background: "transparent" }}>
+      {isMobile && (
       <header className="cls-topbar">
         <div className="cls-topbar-left">
           <Link to={backTo} className="cls-back-btn">
@@ -68,8 +72,9 @@ export default function LearningInsights() {
           </Link>
         </div>
       </header>
+      )}
 
-      <div className="cls-container">
+      <div className="cls-container" style={isMobile ? undefined : { padding: 0, maxWidth: "none" }}>
         {loading && (
           <div className="cls-card" style={{ textAlign: "center", padding: "48px 20px" }}>
             <div className="cls-thinking-bar" style={{ margin: "0 auto" }}>
@@ -336,5 +341,32 @@ export default function LearningInsights() {
         )}
       </div>
     </main>
+  );
+
+  if (isMobile) return content;
+
+  const crumbs = [
+    { label: "Dashboard", to: `/dashboard/${exam}` },
+    { label: "Classroom", to: `/dashboard/${exam}/learn` },
+    ...(subject
+      ? [{ label: formatSubjectLabel(subject), to: `/dashboard/${exam}/subjects/${subject}/learn` }]
+      : []),
+    { label: "Learning Insights" },
+  ];
+
+  return (
+    <DesktopShell
+      exam={exam}
+      title="Learning Insights & Revision Tracker"
+      activeSection="classroom"
+      breadcrumbs={crumbs}
+      headerActions={
+        <Link to={backTo} className="d-btn d-btn-secondary d-btn-sm">
+          ← Back to {subject ? formatSubjectLabel(subject) : "Classroom"}
+        </Link>
+      }
+    >
+      {content}
+    </DesktopShell>
   );
 }

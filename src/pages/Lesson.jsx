@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import useMobile from "../hooks/useMobile"
 import MobileLesson from "./mobile/MobileLesson"
+import DesktopShell from "../components/desktop/DesktopShell"
 import { getUserIdentifier } from "../utils/userScope"
 
 function Lesson() {
@@ -17,6 +18,14 @@ function Lesson() {
   const [completing, setCompleting] = useState(false)
   const [progressError, setProgressError] = useState("")
   const [isBookmarked, setIsBookmarked] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [noteDraft, setNoteDraft] = useState(() => {
+    try {
+      return localStorage.getItem(`edudrill_lesson_note_${lessonId}`) || "";
+    } catch {
+      return "";
+    }
+  })
 
   // Load bookmark state on mount
   useEffect(() => {
@@ -144,7 +153,7 @@ function Lesson() {
     }
 
     fetchLesson()
-  }, [lessonId, topicId])
+  }, [exam, subject, lessonId, topicId])
 
   // =====================================================
   // CHECK SAVED LESSON PROGRESS
@@ -325,40 +334,27 @@ function Lesson() {
   }
 
   return (
-    <main className="study-lesson-page">
-
-      {/* =====================================================
-          TOP NAVIGATION
-      ===================================================== */}
-
-      <header className="study-lesson-header">
-
+    <DesktopShell
+      exam={exam}
+      title={lesson.title}
+      activeSection="classroom"
+      breadcrumbs={[
+        { label: "Dashboard", to: `/dashboard/${exam}` },
+        { label: "Subjects", to: `/dashboard/${exam}/subjects` },
+        { label: lesson.subject_name || subject, to: `/dashboard/${exam}/subjects/${subject}/learn` },
+        { label: lesson.topic_title || "Topic", to: `/dashboard/${exam}/subjects/${subject}/learn/${topicId}` },
+        { label: lesson.title },
+      ]}
+      headerActions={
         <Link
           to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`}
-          className="study-back-link"
+          className="d-btn d-btn-secondary d-btn-sm"
         >
           ← Back to Topic
         </Link>
-
-        <Link to="/" className="study-brand">
-          <div className="study-brand-icon">
-            E
-          </div>
-
-          <div>
-            <strong>EduDrill</strong>
-            <span>Smart Exam Preparation</span>
-          </div>
-        </Link>
-
-      </header>
-
-
-      {/* =====================================================
-          READING PROGRESS
-      ===================================================== */}
-
-      <div className="reading-progress">
+      }
+    >
+      <div className="reading-progress" style={{ borderRadius: "999px", overflow: "hidden", marginBottom: "18px" }}>
         <div
           className="reading-progress-bar"
           style={{
@@ -367,48 +363,7 @@ function Lesson() {
         />
       </div>
 
-
-      <section className="study-lesson-container">
-
-        {/* =====================================================
-            BREADCRUMBS
-        ===================================================== */}
-
-        <div className="study-breadcrumbs">
-
-          <Link to="/exams">
-            Examinations
-          </Link>
-
-          <span>›</span>
-
-          <Link to={`/dashboard/${exam}`}>
-            {exam.toUpperCase()}
-          </Link>
-
-          <span>›</span>
-
-          <Link
-            to={`/dashboard/${exam}/subjects/${subject}/learn`}
-          >
-            {lesson.subject_name}
-          </Link>
-
-          <span>›</span>
-
-          <Link
-            to={`/dashboard/${exam}/subjects/${subject}/learn/${topicId}`}
-          >
-            {lesson.topic_title}
-          </Link>
-
-          <span>›</span>
-
-          <strong>{lesson.title}</strong>
-
-        </div>
-
-
+      <section className="study-lesson-container" style={{ padding: 0, maxWidth: "none" }}>
         <div className="study-lesson-layout">
 
           {/* =====================================================
@@ -427,38 +382,51 @@ function Lesson() {
               <div className="study-lesson-actions">
 
                 <button 
+                  type="button"
                   title={isBookmarked ? "Remove Bookmark" : "Bookmark this lesson"}
                   onClick={toggleBookmark}
-                  style={{ 
-                    opacity: 1,
-                    background: isBookmarked ? '#0B2447' : 'rgba(255,255,255,0.8)',
-                    color: isBookmarked ? 'white' : '#0B2447',
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    border: isBookmarked ? 'none' : '1px solid #ccc',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    cursor: 'pointer',
-                    fontWeight: '600',
-                    transition: 'all 0.2s ease',
-                    width: 'auto',
-                    height: 'auto',
-                    minHeight: '40px'
-                  }}
+                  className={`d-btn d-btn-sm ${isBookmarked ? "d-btn-primary" : "d-btn-secondary"}`}
                 >
-                  <span style={{ fontSize: '16px' }}>🔖</span> 
-                  <span style={{ fontSize: '13px', whiteSpace: 'nowrap' }}>{isBookmarked ? 'Saved to Bookmarks' : 'Bookmark'}</span>
+                  <span aria-hidden="true">🔖</span>
+                  <span>{isBookmarked ? "Saved to Bookmarks" : "Bookmark Lesson"}</span>
                 </button>
 
-                <button title="Take notes">
-                  📝
+                <button
+                  type="button"
+                  onClick={() => setNotesOpen((prev) => !prev)}
+                  className="d-btn d-btn-secondary d-btn-sm"
+                >
+                  📝 <span>{notesOpen ? "Hide Notes" : "Take Notes"}</span>
                 </button>
 
               </div>
 
             </div>
+
+            {notesOpen && (
+              <div className="d-card" style={{ marginBottom: "20px", background: "#F8FAFC" }}>
+                <label htmlFor="lesson-scratch-notes" className="d-label">
+                  Your Study Notes (saved automatically on this computer)
+                </label>
+                <textarea
+                  id="lesson-scratch-notes"
+                  value={noteDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNoteDraft(val);
+                    try {
+                      localStorage.setItem(`edudrill_lesson_note_${lessonId}`, val);
+                    } catch {
+                      // ignore storage error
+                    }
+                  }}
+                  rows={4}
+                  className="d-input"
+                  placeholder="Write down key formulas, definitions, or points to remember..."
+                  style={{ resize: "vertical" }}
+                />
+              </div>
+            )}
 
 
             <h1>{lesson.title}</h1>
@@ -516,7 +484,7 @@ function Lesson() {
             ===================================================== */}
 
             <div
-              className="study-article-content"
+              className="study-article-content d-prose"
               dangerouslySetInnerHTML={{
                 __html:
                   lesson.content ||
@@ -694,17 +662,29 @@ function Lesson() {
                 <h3>Study Tools</h3>
               </div>
 
-              <button className="study-tool-button">
-                📝 <span>Take Notes</span>
+              <button
+                type="button"
+                onClick={() => setNotesOpen((prev) => !prev)}
+                className="study-tool-button"
+              >
+                📝 <span>{notesOpen ? "Hide Notes" : "Take Notes"}</span>
               </button>
 
-              <button className="study-tool-button">
-                🔖 <span>Bookmark Lesson</span>
+              <button
+                type="button"
+                onClick={toggleBookmark}
+                className="study-tool-button"
+              >
+                🔖 <span>{isBookmarked ? "Saved to Bookmarks" : "Bookmark Lesson"}</span>
               </button>
 
-              <button className="study-tool-button">
+              <Link
+                to={`/dashboard/${exam}/subjects/${subject}/ai-tutor`}
+                className="study-tool-button"
+                style={{ textDecoration: "none" }}
+              >
                 🤖 <span>Ask AI Tutor</span>
-              </button>
+              </Link>
 
             </div>
 
@@ -731,7 +711,7 @@ function Lesson() {
               <p className="sidebar-progress-text">
                 {completed
                   ? "Lesson completed"
-                  : "Lesson progress"}
+                  : "Lesson in progress"}
               </p>
 
             </div>
@@ -742,26 +722,7 @@ function Lesson() {
         </div>
 
       </section>
-
-
-      {/* =====================================================
-          FOOTER
-      ===================================================== */}
-
-      <footer className="study-lesson-footer">
-
-        <div>
-          <strong>EduDrill</strong>
-          <span>Smart Exam Preparation</span>
-        </div>
-
-        <p>
-          Prepare smarter. Practice better. Perform with confidence.
-        </p>
-
-      </footer>
-
-    </main>
+    </DesktopShell>
   )
 }
 

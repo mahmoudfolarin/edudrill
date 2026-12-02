@@ -27,8 +27,8 @@ export default function Dictionary({ onClose }) {
   const handlePointerMove = (e) => {
     if (isDragging) {
       setPosition({
-        x: e.clientX - dragStart.current.x,
-        y: e.clientY - dragStart.current.y
+        x: Math.max(12, Math.min(e.clientX - dragStart.current.x, window.innerWidth - 340)),
+        y: Math.max(12, Math.min(e.clientY - dragStart.current.y, window.innerHeight - 120))
       });
     }
   };
@@ -41,8 +41,8 @@ export default function Dictionary({ onClose }) {
   useEffect(() => {
     const handleResize = () => {
       setPosition(prev => ({
-        x: Math.min(Math.max(0, prev.x), window.innerWidth - 340),
-        y: Math.min(Math.max(0, prev.y), window.innerHeight - 450)
+        x: Math.max(12, Math.min(prev.x, window.innerWidth - 340)),
+        y: Math.max(12, Math.min(prev.y, window.innerHeight - 420))
       }));
     };
     window.addEventListener('resize', handleResize);

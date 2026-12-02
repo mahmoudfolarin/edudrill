@@ -34,7 +34,10 @@ export default function Classroom() {
   const [topicFilter, setTopicFilter] = useState("");
 
   const [initialLoading, setInitialLoading] = useState(true);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [initialError, setInitialError] = useState("");
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState("");
   const [lastFailedRequest, setLastFailedRequest] = useState(null);
@@ -91,6 +94,15 @@ export default function Classroom() {
       setInitialLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!initialLoading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 10000);
+    return () => clearTimeout(timer);
+  }, [initialLoading]);
 
   useEffect(() => {
     if (!isMobile && topicId) {
@@ -258,6 +270,22 @@ export default function Classroom() {
         </div>
 
         <div className="cls-topbar-right">
+          <button
+            type="button"
+            onClick={() => setLeftOpen((prev) => !prev)}
+            className="cls-btn cls-btn-outline cls-btn-sm"
+            aria-label={leftOpen ? "Hide topic list" : "Show topic list"}
+          >
+            {leftOpen ? "Hide Topics" : "Show Topics"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightOpen((prev) => !prev)}
+            className="cls-btn cls-btn-outline cls-btn-sm"
+            aria-label={rightOpen ? "Hide progress panel" : "Show progress panel"}
+          >
+            {rightOpen ? "Hide Progress" : "Show Progress"}
+          </button>
           <Link
             to={`/dashboard/${activeExam}/subjects/${subject}/learn/insights`}
             className="cls-btn cls-btn-outline cls-btn-sm"
@@ -274,9 +302,23 @@ export default function Classroom() {
       </header>
 
       <ActivationLock isAllowed={FREE_SUBJECTS.includes(subject)}>
-        <div className="cls-room-wrapper">
+        <div
+          className="cls-room-wrapper"
+          style={{
+            gridTemplateColumns: `${leftOpen ? "270px" : "0px"} minmax(0, 1fr) ${rightOpen ? "280px" : "0px"
+              }`,
+          }}
+        >
           {/* LEFT PANEL: Subject, Topic List, Current Topic, Subtopics, Progress */}
-          <aside className="cls-panel-left" aria-label="Course Navigation">
+          <aside
+            className="cls-panel-left"
+            aria-label="Course Navigation"
+            style={
+              leftOpen
+                ? undefined
+                : { display: "none" }
+            }
+          >
             <div style={{ marginBottom: "14px" }}>
               <span className="cls-exam-pill" style={{ marginBottom: "8px" }}>
                 {activeExam.toUpperCase()} · {subjectName}
@@ -401,11 +443,25 @@ export default function Classroom() {
                 <div className="cls-card" style={{ maxWidth: "820px" }}>
                   <div className="cls-thinking-bar">
                     <span className="cls-pulse-dot" />
-                    Teacher is thinking and preparing your lesson...
+                    Your teacher is preparing this lesson. This may take a moment.
                   </div>
-                  <p style={{ margin: "10px 0 0", fontSize: "13.5px", color: "#64748B" }}>
-                    Your AI teacher is preparing to teach {topic?.title || "this topic"} step by step—you can also ask a question below anytime.
+                  <p style={{ margin: "10px 0 0", fontSize: "14px", color: "#475569" }}>
+                    We are setting up step-by-step explanations and examples for <strong>{topic?.title || "this topic"}</strong>. You can also type a question in the box below anytime.
                   </p>
+                  {slowLoading && (
+                    <div style={{ marginTop: "14px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "13px", color: "#B45309", fontWeight: 600 }}>
+                        Taking longer than usual?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={loadClassroom}
+                        className="cls-btn cls-btn-outline cls-btn-sm"
+                      >
+                        Retry Loading Lesson
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -616,7 +672,11 @@ export default function Classroom() {
           </section>
 
           {/* RIGHT PANEL: Current Section, Learning Progress, Important Concepts, Revision Indicators */}
-          <aside className="cls-panel-right" aria-label="Learning Memory & Progress">
+          <aside
+            className="cls-panel-right"
+            aria-label="Learning Memory & Progress"
+            style={rightOpen ? undefined : { display: "none" }}
+          >
             <div className="cls-card" style={{ padding: "14px", marginBottom: "14px" }}>
               <span style={{ fontSize: "11px", fontWeight: 800, color: "#2563EB", textTransform: "uppercase" }}>
                 Current Section

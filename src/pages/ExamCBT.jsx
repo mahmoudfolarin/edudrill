@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getOfflineQuestions, subjectsList } from "../data/offlineQuestionBank";
 import Ad1 from "../assets/edudrill_ad_1.jpg";
@@ -10,6 +10,7 @@ import Ad5 from "../assets/edudrill_ad_5.jpg";
 import Calculator from "../components/Calculator";
 import Dictionary from "../components/Dictionary";
 import { isProductActivated, FREE_SUBJECTS } from "../components/ActivationLock";
+import { DesktopLockModal, DesktopConfirmModal } from "../components/desktop/DesktopDialogs";
 import { FaLock, FaCheck, FaCalculator, FaBook, FaClock, FaArrowLeft, FaArrowRight, FaQuestionCircle, FaTrophy, FaCheckCircle, FaTimesCircle, FaExclamationTriangle } from "react-icons/fa";
 
 import useMobile from "../hooks/useMobile";
@@ -39,6 +40,11 @@ function ExamCBTDesktop() {
   const [showCalculator, setShowCalculator] = useState(false);
   const [showDictionary, setShowDictionary] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [setupNotice, setSetupNotice] = useState("");
+  const [lockedSubjectName, setLockedSubjectName] = useState("");
+  const [showExitModal, setShowExitModal] = useState(false);
+  const submitRef = useRef(null);
 
   const [selectedLitTexts, setSelectedLitTexts] = useState([]);
 
@@ -214,14 +220,15 @@ function ExamCBTDesktop() {
   };
 
   const handleNextToConfig = (forceSubject = null) => {
+    setSetupNotice("");
     let subjectsToUse = forceSubject ? [forceSubject] : selectedSubjects;
     if (!forceSubject) {
       if (isJamb && subjectsToUse.length !== 4) {
-        alert("Please select exactly 4 subjects (including Use of English) for full JAMB examination simulation.");
+        setSetupNotice("Please select exactly 4 subjects (Use of English plus 3 others) for your JAMB CBT exam.");
         return;
       }
       if (!isJamb && subjectsToUse.length === 0) {
-        alert("Please select a subject for your CBT session.");
+        setSetupNotice("Please select a subject below before continuing.");
         return;
       }
     } else {
@@ -230,7 +237,7 @@ function ExamCBTDesktop() {
           subjectsToUse = [compulsorySubject, forceSubject];
         }
         if (subjectsToUse.length !== 4) {
-          alert("For JAMB, please select 3 other subjects before continuing.");
+          setSetupNotice("For JAMB CBT, select 3 additional subjects alongside Use of English.");
           return;
         }
       }
@@ -293,7 +300,7 @@ function ExamCBTDesktop() {
     }
 
     if (generated.length === 0) {
-      alert("No questions found for the selected subject(s).");
+      setSetupNotice("No questions were found for the selected subject(s). Please choose another subject or check your connection.");
       setIsLoading(false);
       return;
     }
@@ -384,12 +391,16 @@ function ExamCBTDesktop() {
   }, [currentIndex, isStarted, isSubmitted, showConfirm]);
 
   useEffect(() => {
+    submitRef.current = handleConfirmSubmit;
+  });
+
+  useEffect(() => {
     if (isStarted && !isSubmitted) {
       if (timeLeft > 0) {
         const timerId = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
         return () => clearInterval(timerId);
       } else if (timeLeft === 0) {
-        handleConfirmSubmit();
+        submitRef.current?.();
       }
     }
   }, [isStarted, isSubmitted, timeLeft]);
@@ -403,20 +414,24 @@ function ExamCBTDesktop() {
       const key = e.key.toUpperCase();
       
       if (showConfirm) {
-        if (key === 'Y') handleConfirmSubmit();
+        if (key === 'Y') submitRef.current?.();
         if (key === 'R') setShowConfirm(false);
         return;
       }
 
-      if (key === 'N' || key === 'ARROWRIGHT') goNext();
-      if (key === 'P' || key === 'ARROWLEFT') goPrev();
+      if (key === 'N' || key === 'ARROWRIGHT') {
+        setCurrentIndex(prev => (prev < questions.length - 1 ? prev + 1 : prev));
+      }
+      if (key === 'P' || key === 'ARROWLEFT') {
+        setCurrentIndex(prev => (prev > 0 ? prev - 1 : prev));
+      }
       if (key === 'S') setShowConfirm(true);
       
       const optionIndex = key.charCodeAt(0) - 65; // A=0, B=1, C=2, D=3
       if (optionIndex >= 0 && optionIndex <= 3) {
         const currentQ = questions[currentIndex];
         if (currentQ && currentQ.options[optionIndex]) {
-          handleAnswerSelect(currentIndex, currentQ.options[optionIndex]);
+          setUserAnswers(prev => ({ ...prev, [currentIndex]: currentQ.options[optionIndex] }));
         }
       }
     };
@@ -495,6 +510,14 @@ function ExamCBTDesktop() {
     return `${m < 10 ? '0': ''}${m}m ${s < 10 ? '0' : ''}${s}s`;
   };
 
+  const getSubjectCategory = (id) => {
+    if (["use-of-english", "english-language", "general-mathematics", "civic-education"].includes(id)) return "core";
+    if (["physics", "chemistry", "biology", "agricultural-science", "further-mathematics", "geography", "physical-and-health-education"].includes(id)) return "science";
+    if (["literature-in-english", "government", "history", "crs", "irs", "christian-religious-studies", "islamic-religious-studies", "yoruba", "igbo", "hausa", "french", "music", "visual-arts"].includes(id)) return "humanities";
+    if (["economics", "commerce", "financial-accounting", "marketing", "book-keeping", "office-practice", "store-management"].includes(id)) return "business";
+    return "vocational";
+  };
+
   // SETUP VIEW 1 (Subject Selection)
   if (!isStarted && setupStep === 1) {
     const isJambReady = isJamb && selectedSubjects.length === 4;
@@ -526,34 +549,34 @@ function ExamCBTDesktop() {
         <div style={{ maxWidth: 1080, width: '92%', margin: '40px auto 60px' }}>
           
           {/* Banner & Ad Carousel */}
-          <div style={{ display: 'flex', gap: '32px', alignItems: 'center', marginBottom: '36px', background: theme.surface, padding: '32px 36px', borderRadius: 20, border: `1px solid ${theme.borderLight}`, boxShadow: '0 4px 20px -2px rgba(11,33,68,0.04)' }}>
-            <div style={{ flex: '1 1 500px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: theme.blueLight, color: theme.blueAccent, borderRadius: 20, fontSize: '12px', fontWeight: '800', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '14px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '28px', alignItems: 'center', marginBottom: '28px', background: theme.surface, padding: '28px 32px', borderRadius: 20, border: `1px solid ${theme.borderLight}`, boxShadow: '0 4px 20px -2px rgba(11,33,68,0.04)' }}>
+            <div style={{ flex: '1 1 420px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: theme.blueLight, color: theme.blueAccent, borderRadius: 20, fontSize: '12px', fontWeight: '800', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '12px' }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: theme.blueAccent }}></span>
-                Official Examination Simulation
+                CBT Exam Mode — Step 1 of 2
               </div>
-              <h1 style={{ color: theme.navyDark, fontSize: '32px', fontWeight: '800', margin: '0 0 12px 0', lineHeight: 1.25 }}>
-                {isJamb ? 'JAMB UTME CBT Simulator' : `${exam?.toUpperCase()} CBT Mock Exam`}
+              <h1 style={{ color: theme.navyDark, fontSize: '30px', fontWeight: '800', margin: '0 0 10px 0', lineHeight: 1.25 }}>
+                {isJamb ? 'JAMB UTME Timed Examination' : `${exam?.toUpperCase()} Timed Examination`}
               </h1>
-              <p style={{ color: theme.textSecondary, fontSize: '16px', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ color: theme.textSecondary, fontSize: '15px', lineHeight: 1.6, margin: 0 }}>
                 {isJamb 
-                  ? "Experience the authentic JAMB computer test environment. Pick your 3 chosen subjects to pair with compulsory Use of English for a complete 180-question mock." 
-                  : "Prepare under actual exam conditions with timed question sets, instant grading, and detailed syllabus analysis."}
+                  ? "Select 3 subjects to pair with Use of English. This timed mock works like the real CBT hall—your score and answer review appear after you submit." 
+                  : "Practise under real timed examination conditions. Your score and full answer explanations will be shown once you submit."}
               </p>
               
-              <div style={{ marginTop: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <div style={{ marginTop: '18px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <div style={{ padding: '8px 16px', background: theme.canvasBg, border: `1px solid ${theme.borderLight}`, borderRadius: 10, fontSize: '14px', fontWeight: '700', color: theme.navyDark }}>
                   Selected: <span style={{ color: theme.blueAccent }}>{selectedSubjects.length} {isJamb ? '/ 4' : 'Subject'}</span>
                 </div>
                 {isJamb && selectedSubjects.length < 4 && (
-                  <span style={{ fontSize: '13px', color: theme.amberGold, fontWeight: '600' }}>
-                    Select {4 - selectedSubjects.length} more subject{4 - selectedSubjects.length > 1 ? 's' : ''} to begin
+                  <span style={{ fontSize: '13px', color: theme.blueAccent, fontWeight: '600' }}>
+                    Choose {4 - selectedSubjects.length} more subject{4 - selectedSubjects.length > 1 ? 's' : ''} to begin
                   </span>
                 )}
               </div>
             </div>
 
-            <div style={{ flex: '0 0 320px', position: 'relative', height: '180px' }}>
+            <div style={{ flex: '0 0 280px', maxWidth: '100%', position: 'relative', height: '168px' }}>
               {adImages.map((img, idx) => (
                 <img 
                   key={idx}
@@ -577,36 +600,74 @@ function ExamCBTDesktop() {
             </div>
           </div>
 
-          {/* Search bar */}
-          <div style={{ marginBottom: '24px', position: 'relative' }}>
-            <input 
-              type="text" 
-              placeholder="Search by subject name (e.g. Mathematics, Biology, Economics)..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '16px 20px',
-                paddingLeft: '48px',
-                borderRadius: '14px',
-                border: `2px solid ${theme.borderLight}`,
-                fontSize: '16px',
-                background: theme.surface,
-                color: theme.textPrimary,
-                outline: 'none',
-                transition: 'border-color 0.2s',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.02)'
-              }}
-              onFocus={(e) => e.target.style.borderColor = theme.blueAccent}
-              onBlur={(e) => e.target.style.borderColor = theme.borderLight}
-            />
-            <span style={{ position: 'absolute', left: '18px', top: '50%', transform: 'translateY(-50%)', color: theme.textMuted, fontSize: '18px' }}>🔍</span>
+          {setupNotice && (
+            <div className="d-alert-error" style={{ marginBottom: '20px' }} role="alert">
+              {setupNotice}
+            </div>
+          )}
+
+          {/* Search & Category Filters */}
+          <div style={{ marginBottom: '16px' }}>
+            <label htmlFor="d-cbt-search" className="d-label" style={{ display: 'block', marginBottom: '8px' }}>
+              Find a subject
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input 
+                id="d-cbt-search"
+                type="text" 
+                placeholder="Type subject name (e.g. Mathematics, Biology, Economics)..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '14px 18px',
+                  paddingLeft: '44px',
+                  borderRadius: '12px',
+                  border: `2px solid ${theme.borderLight}`,
+                  fontSize: '15px',
+                  background: theme.surface,
+                  color: theme.textPrimary,
+                  outline: 'none',
+                  transition: 'border-color 0.2s',
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
+                  boxSizing: 'border-box'
+                }}
+                onFocus={(e) => e.target.style.borderColor = theme.blueAccent}
+                onBlur={(e) => e.target.style.borderColor = theme.borderLight}
+              />
+              <span aria-hidden="true" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: theme.textMuted, fontSize: '16px' }}>🔍</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '22px' }}>
+            {[
+              { id: 'all', label: 'All Subjects' },
+              { id: 'core', label: 'Core' },
+              { id: 'science', label: 'Science' },
+              { id: 'humanities', label: 'Humanities' },
+              { id: 'business', label: 'Business' },
+              { id: 'vocational', label: 'Trade / Vocational' }
+            ].map(cat => {
+              const active = categoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={active ? 'd-btn-primary' : 'd-btn-secondary'}
+                  style={{ minHeight: '36px', padding: '6px 14px', fontSize: '13px' }}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Subjects Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px', marginBottom: '36px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '16px', marginBottom: '32px' }}>
             {subjectsList
               .filter(sub => isJamb ? sub.id !== 'english-language' : sub.id !== 'use-of-english')
+              .filter(sub => categoryFilter === 'all' || getSubjectCategory(sub.id) === categoryFilter)
               .filter(sub => sub.name.toLowerCase().includes(searchTerm.toLowerCase()))
               .map(sub => {
               const isAllowed = isProductActivated() || FREE_SUBJECTS.includes(sub.id);
@@ -616,9 +677,11 @@ function ExamCBTDesktop() {
               return (
                 <button 
                   key={sub.id}
+                  type="button"
                   onClick={() => {
+                    setSetupNotice("");
                     if (!isAllowed) {
-                      alert("This subject requires an activated EduDrill product key. Please activate your product.");
+                      setLockedSubjectName(sub.name);
                       return;
                     }
                     handleSubjectToggle(sub.id);
@@ -683,25 +746,32 @@ function ExamCBTDesktop() {
               onClick={() => handleNextToConfig()}
               disabled={!isReadyToProceed}
               style={{ 
-                padding: '18px 48px', 
-                background: isReadyToProceed ? theme.amberGold : '#CBD5E1', 
+                padding: '16px 40px', 
+                background: isReadyToProceed ? theme.blueAccent : '#CBD5E1', 
                 color: '#FFFFFF', 
                 border: 'none', 
-                borderRadius: 14, 
+                borderRadius: 12, 
                 cursor: isReadyToProceed ? 'pointer' : 'not-allowed', 
-                fontSize: '18px', 
-                fontWeight: '800',
-                boxShadow: isReadyToProceed ? '0 8px 20px -4px rgba(217, 119, 6, 0.4)' : 'none',
+                fontSize: '17px', 
+                fontWeight: '700',
+                boxShadow: isReadyToProceed ? '0 6px 16px -4px rgba(37, 99, 235, 0.35)' : 'none',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px'
               }}
             >
-              Configure CBT Parameters <FaArrowRight style={{ fontSize: '15px' }} />
+              Continue to Exam Settings <FaArrowRight style={{ fontSize: '15px' }} />
             </button>
           </div>
 
         </div>
+
+        <DesktopLockModal
+          isOpen={!!lockedSubjectName}
+          title={`${lockedSubjectName} is Locked`}
+          message="This subject requires product activation on your device. Unlock all subjects and CBT mock exams in Activation Settings."
+          onClose={() => setLockedSubjectName("")}
+        />
       </main>
     );
   }
@@ -864,7 +934,7 @@ function ExamCBTDesktop() {
               <FaClock style={{ color: theme.blueAccent }} /> Examination Duration
             </h3>
             
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
               {[
                 { label: '30 Minutes', secs: 30 * 60 },
                 { label: '1 Hour', secs: 60 * 60 },
@@ -879,7 +949,7 @@ function ExamCBTDesktop() {
                     onClick={() => setTimerDuration(t.secs)}
                     className="edudrill-btn"
                     style={{
-                      padding: '16px',
+                      padding: '14px',
                       borderRadius: '12px',
                       border: `2px solid ${isSelected ? theme.blueAccent : theme.borderMedium}`,
                       background: isSelected ? theme.blueLight : theme.surface,
@@ -899,30 +969,36 @@ function ExamCBTDesktop() {
 
           <div style={{ textAlign: 'center' }}>
             <button 
+              type="button"
               className="edudrill-btn"
               onClick={startCBT}
               disabled={isLoading}
               style={{ 
-                padding: '18px 48px', 
-                background: theme.amberGold, 
+                padding: '16px 40px', 
+                background: theme.blueAccent, 
                 color: '#FFF', 
                 border: 'none', 
-                borderRadius: 14, 
+                borderRadius: 12, 
                 cursor: isLoading ? 'not-allowed' : 'pointer', 
-                fontSize: '19px', 
-                fontWeight: '800', 
+                fontSize: '17px', 
+                fontWeight: '700', 
                 width: '100%', 
                 opacity: isLoading ? 0.7 : 1,
-                boxShadow: '0 8px 24px -4px rgba(217, 119, 6, 0.45)',
+                boxShadow: '0 6px 18px -4px rgba(37, 99, 235, 0.35)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '12px'
+                gap: '10px'
               }}
             >
-              {isLoading ? 'Loading Test Engine...' : 'Launch Official CBT Simulation →'}
+              {isLoading ? 'Loading Examination Questions...' : 'Start CBT Examination'} {!isLoading && <FaArrowRight style={{ fontSize: '14px' }} />}
             </button>
           </div>
+          {setupNotice && (
+            <div className="d-alert-error" style={{ marginTop: '18px' }} role="alert">
+              {setupNotice}
+            </div>
+          )}
         </div>
       </main>
     );
@@ -1082,26 +1158,29 @@ function ExamCBTDesktop() {
               });
 
               return (
-                <div style={{ background: theme.navyDark, borderRadius: 20, padding: '36px', color: '#FFFFFF', boxShadow: '0 10px 25px -5px rgba(11, 33, 68, 0.2)' }}>
-                  <h3 style={{ margin: '0 0 16px 0', fontSize: '22px', fontWeight: '800' }}>EduDrill Smart Study Prescription</h3>
+                <div style={{ background: theme.navyDark, borderRadius: 20, padding: '32px', color: '#FFFFFF', boxShadow: '0 10px 25px -5px rgba(11, 33, 68, 0.2)' }}>
+                  <h3 style={{ margin: '0 0 12px 0', fontSize: '21px', fontWeight: '800' }}>What To Do Next</h3>
                   
-                  <div style={{ marginBottom: '20px', fontSize: '16px', lineHeight: 1.6 }}>
+                  <div style={{ marginBottom: '20px', fontSize: '15px', lineHeight: 1.65 }}>
                     <p style={{ margin: '0 0 8px 0' }}>
-                      Highest accuracy observed in: <strong style={{ color: '#93C5FD' }}>{strongest?.subject?.replace(/-/g, ' ')}</strong> ({strongest?.percent}%).
+                      Your strongest subject in this exam was <strong style={{ color: '#93C5FD' }}>{strongest?.subject?.replace(/-/g, ' ')}</strong> ({strongest?.percent}%).
                     </p>
                     {weakest && weakest.subject !== strongest.subject && (
                       <p style={{ margin: 0 }}>
-                        High-yield improvement potential: <strong style={{ color: '#FDE047' }}>{weakest.subject.replace(/-/g, ' ')}</strong> ({weakest.percent}%).
+                        Spend extra study time on <strong style={{ color: '#FDE047' }}>{weakest.subject.replace(/-/g, ' ')}</strong> ({weakest.percent}%) to raise your overall score.
                       </p>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '24px' }}>
-                    <Link to={`/dashboard/${exam}/practice`} className="edudrill-btn" style={{ padding: '14px 24px', background: theme.amberGold, color: '#FFF', borderRadius: 12, textDecoration: 'none', fontWeight: '800', fontSize: '15px' }}>
-                      Drill Weak Topics
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '20px' }}>
+                    <Link to={`/dashboard/${exam}/practice`} className="edudrill-btn" style={{ padding: '12px 22px', background: theme.blueAccent, color: '#FFF', borderRadius: 10, textDecoration: 'none', fontWeight: '700', fontSize: '14px' }}>
+                      Practise Questions
                     </Link>
-                    <Link to={`/dashboard/${exam}/ai-tutor`} className="edudrill-btn" style={{ padding: '14px 24px', background: 'rgba(255,255,255,0.15)', color: '#FFF', borderRadius: 12, textDecoration: 'none', fontWeight: '700', fontSize: '15px', border: '1px solid rgba(255,255,255,0.2)' }}>
-                      Ask AI Tutor For Concept Help
+                    <Link to={`/dashboard/${exam}/learn`} className="edudrill-btn" style={{ padding: '12px 22px', background: 'rgba(255,255,255,0.14)', color: '#FFF', borderRadius: 10, textDecoration: 'none', fontWeight: '700', fontSize: '14px', border: '1px solid rgba(255,255,255,0.22)' }}>
+                      Study Topics
+                    </Link>
+                    <Link to={`/dashboard/${exam}/ai-tutor`} className="edudrill-btn" style={{ padding: '12px 22px', background: 'rgba(255,255,255,0.14)', color: '#FFF', borderRadius: 10, textDecoration: 'none', fontWeight: '700', fontSize: '14px', border: '1px solid rgba(255,255,255,0.22)' }}>
+                      Ask AI Tutor
                     </Link>
                   </div>
                 </div>
@@ -1109,17 +1188,25 @@ function ExamCBTDesktop() {
             })()}
 
             {/* Review Button */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
               <button 
-                className="edudrill-btn"
+                type="button"
+                className="d-btn-primary"
                 onClick={() => {
                   setShowResults(false);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                style={{ padding: '18px 48px', background: theme.navyBrand, color: '#FFF', border: 'none', borderRadius: 14, cursor: 'pointer', fontSize: '18px', fontWeight: '800', boxShadow: '0 8px 24px -4px rgba(18, 59, 114, 0.35)' }}
+                style={{ padding: '14px 32px', fontSize: '16px' }}
               >
-                Review Full Answers & Syllabus Solutions →
+                Review All Answers & Explanations
               </button>
+              <Link
+                to={`/dashboard/${exam}`}
+                className="d-btn-secondary"
+                style={{ padding: '14px 26px', fontSize: '15px', textDecoration: 'none' }}
+              >
+                Back to Dashboard
+              </Link>
             </div>
 
           </div>
@@ -1156,20 +1243,22 @@ function ExamCBTDesktop() {
             )}
           </p>
 
-          <div style={{ display: 'flex', gap: '14px', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-secondary"
               onClick={() => setShowConfirm(false)}
-              style={{ flex: 1, padding: '16px', background: theme.surface, color: theme.navyDark, border: `2px solid ${theme.borderMedium}`, borderRadius: 12, fontSize: '15px', cursor: 'pointer', fontWeight: '800' }}
+              style={{ flex: 1, padding: '14px' }}
             >
-              Return to Exam <span className="kbd-badge">[R]</span>
+              Return to Exam
             </button>
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-primary"
               onClick={handleConfirmSubmit}
-              style={{ flex: 1, padding: '16px', background: theme.emeraldGreen, color: '#FFFFFF', border: 'none', borderRadius: 12, fontSize: '15px', cursor: 'pointer', fontWeight: '800', boxShadow: '0 6px 18px rgba(22, 163, 74, 0.3)' }}
+              style={{ flex: 1, padding: '14px' }}
             >
-              Yes, Finalize & Submit <span className="kbd-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF', borderColor: 'transparent' }}>[Y]</span>
+              Yes, Submit Examination
             </button>
           </div>
         </div>
@@ -1273,15 +1362,18 @@ function ExamCBTDesktop() {
           )}
 
           <button 
+            type="button"
             onClick={() => {
-              if (isSubmitted || window.confirm("Are you sure you want to exit this examination? Your progress will be closed.")) {
+              if (isSubmitted) {
                 setIsStarted(false);
+              } else {
+                setShowExitModal(true);
               }
             }} 
             className="edudrill-btn"
             style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: '#FFFFFF', padding: '9px 18px', borderRadius: 10, cursor: 'pointer', fontWeight: '700', fontSize: '13px' }}
           >
-            Exit CBT
+            {isSubmitted ? 'Back to Setup' : 'Exit Exam'}
           </button>
         </div>
       </header>
@@ -1461,9 +1553,6 @@ function ExamCBTDesktop() {
                         <FaCheck style={{ fontSize: '10px' }} /> Selected
                       </div>
                     )}
-                    {!isSubmitted && !isSelected && (
-                      <span className="kbd-badge">[{letter}]</span>
-                    )}
 
                     {isSubmitted && isCorrectAnswer && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: theme.emeraldGreen, color: '#FFF', padding: '4px 12px', borderRadius: 20, fontSize: '12px', fontWeight: '800' }}>
@@ -1521,79 +1610,49 @@ function ExamCBTDesktop() {
 
           </div>
 
-          {/* Bottom Dock with 8-Key JAMB Reference */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 940, width: '100%', margin: '24px auto 16px' }}>
+          {/* Bottom Navigation Bar */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', maxWidth: 940, width: '100%', margin: '24px auto 12px' }}>
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-secondary"
               onClick={goPrev} 
               disabled={currentIndex === 0}
-              style={{ 
-                padding: '14px 28px', 
-                background: currentIndex === 0 ? theme.canvasBg : theme.surface, 
-                color: currentIndex === 0 ? theme.textMuted : theme.navyDark, 
-                border: `1.5px solid ${theme.borderMedium}`, 
-                borderRadius: 12, 
-                cursor: currentIndex === 0 ? 'not-allowed' : 'pointer', 
-                fontSize: '15px', 
-                fontWeight: '700', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '8px' 
-              }}
+              style={{ padding: '12px 22px' }}
             >
-              <FaArrowLeft /> Previous <span className="kbd-badge">[P]</span>
+              <FaArrowLeft /> Previous Question
             </button>
 
             {!isSubmitted && (
               <button 
-                className="edudrill-btn"
+                type="button"
+                className="d-btn-primary"
                 onClick={() => setShowConfirm(true)}
-                style={{ 
-                  padding: '14px 36px', 
-                  background: theme.amberGold, 
-                  color: '#FFFFFF', 
-                  border: 'none', 
-                  borderRadius: 12, 
-                  cursor: 'pointer', 
-                  fontSize: '16px', 
-                  fontWeight: '800',
-                  boxShadow: '0 4px 16px rgba(217, 119, 6, 0.35)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px'
-                }}
+                style={{ padding: '12px 28px', background: theme.navyBrand, boxShadow: '0 4px 14px rgba(18, 59, 114, 0.25)' }}
               >
-                Submit Exam <span className="kbd-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF', borderColor: 'transparent' }}>[S]</span>
+                Submit Examination
               </button>
             )}
 
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-primary"
               onClick={goNext} 
               disabled={currentIndex === questions.length - 1}
-              style={{ 
-                padding: '14px 32px', 
-                background: currentIndex === questions.length - 1 ? theme.canvasBg : theme.navyBrand, 
-                color: currentIndex === questions.length - 1 ? theme.textMuted : '#FFFFFF', 
-                border: 'none', 
-                borderRadius: 12, 
-                cursor: currentIndex === questions.length - 1 ? 'not-allowed' : 'pointer', 
-                fontSize: '15px', 
-                fontWeight: '700', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '8px', 
-                boxShadow: currentIndex === questions.length - 1 ? 'none' : '0 4px 14px rgba(18, 59, 114, 0.25)' 
-              }}
+              style={{ padding: '12px 26px' }}
             >
-              Next <span className="kbd-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF', borderColor: 'transparent' }}>[N]</span> <FaArrowRight />
+              Next Question <FaArrowRight />
             </button>
           </div>
+          {!isSubmitted && (
+            <div style={{ maxWidth: 940, width: '100%', margin: '0 auto 12px', textAlign: 'center', fontSize: '12px', color: theme.textMuted }}>
+              Optional keyboard shortcuts: A–D answer, P previous, N next, S submit
+            </div>
+          )}
 
         </div>
 
         {/* 3. SIDE QUESTION NAVIGATOR */}
-        <div style={{ width: '340px', background: theme.surface, borderLeft: `1px solid ${theme.borderLight}`, display: 'flex', flexDirection: 'column', zIndex: 40 }}>
+        <div style={{ width: 'clamp(260px, 26vw, 330px)', flexShrink: 0, background: theme.surface, borderLeft: `1px solid ${theme.borderLight}`, display: 'flex', flexDirection: 'column', zIndex: 40 }}>
           
           {/* Progress Header */}
           <div style={{ padding: '24px 20px', borderBottom: `1px solid ${theme.borderLight}`, background: theme.canvasBg }}>
@@ -1697,6 +1756,20 @@ function ExamCBTDesktop() {
         </div>
 
       </div>
+
+      <DesktopConfirmModal
+        isOpen={showExitModal}
+        title="Exit Examination?"
+        message="If you exit now, your current CBT session will end without saving your answers."
+        confirmLabel="Yes, Exit Exam"
+        cancelLabel="Return to Exam"
+        isDanger
+        onCancel={() => setShowExitModal(false)}
+        onConfirm={() => {
+          setShowExitModal(false);
+          setIsStarted(false);
+        }}
+      />
 
       {showCalculator && <Calculator onClose={() => setShowCalculator(false)} />}
       {showDictionary && <Dictionary onClose={() => setShowDictionary(false)} />}

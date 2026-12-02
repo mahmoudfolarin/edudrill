@@ -11,7 +11,8 @@ import Dictionary from "../components/Dictionary";
 import useMobile from "../hooks/useMobile";
 import MobileExamPractice from "./mobile/MobileExamPractice";
 import { ActivationLock, FREE_SUBJECTS, isProductActivated } from "../components/ActivationLock";
-import { FaLock, FaCheck, FaCalculator, FaBook, FaClock, FaArrowLeft, FaArrowRight, FaQuestionCircle, FaLightbulb, FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
+import { DesktopLockModal, DesktopConfirmModal } from "../components/desktop/DesktopDialogs";
+import { FaLock, FaCheck, FaCalculator, FaBook, FaClock, FaArrowLeft, FaArrowRight, FaQuestionCircle, FaLightbulb, FaCheckCircle } from "react-icons/fa";
 
 function ExamPractice() {
   const { exam } = useParams();
@@ -43,7 +44,11 @@ function ExamPractice() {
   const [showCalculator, setShowCalculator] = useState(false);
   const [showDictionary, setShowDictionary] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [setupNotice, setSetupNotice] = useState("");
+  const [lockedSubjectName, setLockedSubjectName] = useState("");
   const [showEndModal, setShowEndModal] = useState(false);
+  const [showTimeoutModal, setShowTimeoutModal] = useState(false);
   
   const [selectedLitTexts, setSelectedLitTexts] = useState([]);
 
@@ -218,14 +223,15 @@ function ExamPractice() {
   };
 
   const handleNextToConfig = (forceSubject = null) => {
+    setSetupNotice("");
     let subjectsToUse = forceSubject ? [forceSubject] : selectedSubjects;
     if (!forceSubject) {
       if (isJamb && subjectsToUse.length !== 4) {
-        alert("Please select exactly 4 subjects (including Use of English) for full JAMB practice.");
+        setSetupNotice("Please select exactly 4 subjects (Use of English plus 3 others) to start a full JAMB practice session.");
         return;
       }
       if (!isJamb && subjectsToUse.length === 0) {
-        alert("Please select a subject to practice.");
+        setSetupNotice("Please select a subject below before continuing.");
         return;
       }
     } else {
@@ -234,7 +240,7 @@ function ExamPractice() {
              subjectsToUse = [compulsorySubject, forceSubject];
           }
           if (subjectsToUse.length !== 4) {
-             alert("For JAMB, please select 3 other subjects before continuing.");
+             setSetupNotice("For JAMB practice, select 3 additional subjects alongside Use of English.");
              return;
           }
        }
@@ -297,7 +303,7 @@ function ExamPractice() {
     }
     
     if (generated.length === 0) {
-      alert("No questions found for the selected subject(s).");
+      setSetupNotice("No questions were found for the selected subject(s). Please choose another subject or check your connection.");
       setIsLoading(false);
       return;
     }
@@ -345,12 +351,11 @@ function ExamPractice() {
       if (timeLeft > 0) {
         const timerId = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
         return () => clearInterval(timerId);
-      } else if (timeLeft === 0 && questions.length > 0) {
-        alert("Time is up! Your practice session has ended.");
-        setIsPracticing(false);
+      } else if (timeLeft === 0 && questions.length > 0 && !showTimeoutModal) {
+        setShowTimeoutModal(true);
       }
     }
-  }, [isPracticing, timeLeft, questions]);
+  }, [isPracticing, timeLeft, questions.length, showTimeoutModal]);
 
   // Authentic 8-Key JAMB keyboard navigation (A, B, C, D, P, N, S, Y, R)
   useEffect(() => {
@@ -395,6 +400,14 @@ function ExamPractice() {
     return `${m < 10 ? '0': ''}${m}m ${s < 10 ? '0' : ''}${s}s`;
   };
 
+  const getSubjectCategory = (id) => {
+    if (["use-of-english", "english-language", "general-mathematics", "civic-education"].includes(id)) return "core";
+    if (["physics", "chemistry", "biology", "agricultural-science", "further-mathematics", "geography", "physical-and-health-education"].includes(id)) return "science";
+    if (["literature-in-english", "government", "history", "crs", "irs", "christian-religious-studies", "islamic-religious-studies", "yoruba", "igbo", "hausa", "french", "music", "visual-arts"].includes(id)) return "humanities";
+    if (["economics", "commerce", "financial-accounting", "marketing", "book-keeping", "office-practice", "store-management"].includes(id)) return "business";
+    return "vocational";
+  };
+
   if (isMobile) return <MobileExamPractice />;
 
   // SETUP VIEW 1 (Subject Selection)
@@ -428,34 +441,34 @@ function ExamPractice() {
         <div style={{ maxWidth: 1080, width: '92%', margin: '40px auto 60px' }}>
           
           {/* Banner & Ad Carousel */}
-          <div style={{ display: 'flex', gap: '32px', alignItems: 'center', marginBottom: '36px', background: theme.surface, padding: '32px 36px', borderRadius: 20, border: `1px solid ${theme.borderLight}`, boxShadow: '0 4px 20px -2px rgba(11,33,68,0.04)' }}>
-            <div style={{ flex: '1 1 500px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: theme.blueLight, color: theme.blueAccent, borderRadius: 20, fontSize: '12px', fontWeight: '800', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '14px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '28px', alignItems: 'center', marginBottom: '28px', background: theme.surface, padding: '28px 32px', borderRadius: 20, border: `1px solid ${theme.borderLight}`, boxShadow: '0 4px 20px -2px rgba(11,33,68,0.04)' }}>
+            <div style={{ flex: '1 1 420px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: theme.blueLight, color: theme.blueAccent, borderRadius: 20, fontSize: '12px', fontWeight: '800', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '12px' }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: theme.blueAccent }}></span>
-                Step 1: Choose Your Subject(s)
+                Practice Mode — Step 1 of 2
               </div>
-              <h1 style={{ color: theme.navyDark, fontSize: '32px', fontWeight: '800', margin: '0 0 12px 0', lineHeight: 1.25 }}>
-                Build Your Drill Session
+              <h1 style={{ color: theme.navyDark, fontSize: '30px', fontWeight: '800', margin: '0 0 10px 0', lineHeight: 1.25 }}>
+                Choose Your Practice Subject{isJamb ? 's' : ''}
               </h1>
-              <p style={{ color: theme.textSecondary, fontSize: '16px', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ color: theme.textSecondary, fontSize: '15px', lineHeight: 1.6, margin: 0 }}>
                 {isJamb 
-                  ? "Select exactly 3 subjects to accompany Use of English (pre-selected for all JAMB candidates). Practice with actual past exam questions." 
-                  : "Pick the subject you want to master. We'll generate an interactive practice session with instant answers and explanations."}
+                  ? "Select 3 additional subjects to practise alongside Use of English. Practice Mode lets you check correct answers and explanations at any time." 
+                  : "Choose a subject to practise at your own pace. You can check the correct answer and explanation while you learn."}
               </p>
               
-              <div style={{ marginTop: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <div style={{ marginTop: '18px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <div style={{ padding: '8px 16px', background: theme.canvasBg, border: `1px solid ${theme.borderLight}`, borderRadius: 10, fontSize: '14px', fontWeight: '700', color: theme.navyDark }}>
                   Selected: <span style={{ color: theme.blueAccent }}>{selectedSubjects.length} {isJamb ? '/ 4' : 'Subject'}</span>
                 </div>
                 {isJamb && selectedSubjects.length < 4 && (
-                  <span style={{ fontSize: '13px', color: theme.amberGold, fontWeight: '600' }}>
-                    Need {4 - selectedSubjects.length} more subject{4 - selectedSubjects.length > 1 ? 's' : ''}
+                  <span style={{ fontSize: '13px', color: theme.blueAccent, fontWeight: '600' }}>
+                    Choose {4 - selectedSubjects.length} more subject{4 - selectedSubjects.length > 1 ? 's' : ''}
                   </span>
                 )}
               </div>
             </div>
 
-            <div style={{ flex: '0 0 320px', position: 'relative', height: '180px' }}>
+            <div style={{ flex: '0 0 280px', maxWidth: '100%', position: 'relative', height: '168px' }}>
               {adImages.map((img, idx) => (
                 <img 
                   key={idx}
@@ -479,36 +492,74 @@ function ExamPractice() {
             </div>
           </div>
 
-          {/* Search bar */}
-          <div style={{ marginBottom: '24px', position: 'relative' }}>
-            <input 
-              type="text" 
-              placeholder="Search by subject name (e.g. Mathematics, Biology, Economics)..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '16px 20px',
-                paddingLeft: '48px',
-                borderRadius: '14px',
-                border: `2px solid ${theme.borderLight}`,
-                fontSize: '16px',
-                background: theme.surface,
-                color: theme.textPrimary,
-                outline: 'none',
-                transition: 'border-color 0.2s',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.02)'
-              }}
-              onFocus={(e) => e.target.style.borderColor = theme.blueAccent}
-              onBlur={(e) => e.target.style.borderColor = theme.borderLight}
-            />
-            <span style={{ position: 'absolute', left: '18px', top: '50%', transform: 'translateY(-50%)', color: theme.textMuted, fontSize: '18px' }}>🔍</span>
+          {setupNotice && (
+            <div className="d-alert-error" style={{ marginBottom: '20px' }} role="alert">
+              {setupNotice}
+            </div>
+          )}
+
+          {/* Search & Category Filters */}
+          <div style={{ marginBottom: '16px' }}>
+            <label htmlFor="d-ep-search" className="d-label" style={{ display: 'block', marginBottom: '8px' }}>
+              Find a subject
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input 
+                id="d-ep-search"
+                type="text" 
+                placeholder="Type subject name (e.g. Mathematics, Biology, Economics)..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '14px 18px',
+                  paddingLeft: '44px',
+                  borderRadius: '12px',
+                  border: `2px solid ${theme.borderLight}`,
+                  fontSize: '15px',
+                  background: theme.surface,
+                  color: theme.textPrimary,
+                  outline: 'none',
+                  transition: 'border-color 0.2s',
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
+                  boxSizing: 'border-box'
+                }}
+                onFocus={(e) => e.target.style.borderColor = theme.blueAccent}
+                onBlur={(e) => e.target.style.borderColor = theme.borderLight}
+              />
+              <span aria-hidden="true" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: theme.textMuted, fontSize: '16px' }}>🔍</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '22px' }}>
+            {[
+              { id: 'all', label: 'All Subjects' },
+              { id: 'core', label: 'Core' },
+              { id: 'science', label: 'Science' },
+              { id: 'humanities', label: 'Humanities' },
+              { id: 'business', label: 'Business' },
+              { id: 'vocational', label: 'Trade / Vocational' }
+            ].map(cat => {
+              const active = categoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={active ? 'd-btn-primary' : 'd-btn-secondary'}
+                  style={{ minHeight: '36px', padding: '6px 14px', fontSize: '13px' }}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Subjects Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px', marginBottom: '36px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '16px', marginBottom: '32px' }}>
             {subjectsList
               .filter(sub => isJamb ? sub.id !== 'english-language' : sub.id !== 'use-of-english')
+              .filter(sub => categoryFilter === 'all' || getSubjectCategory(sub.id) === categoryFilter)
               .filter(sub => sub.name.toLowerCase().includes(searchTerm.toLowerCase()))
               .map(sub => {
               const isAllowed = isProductActivated() || FREE_SUBJECTS.includes(sub.id);
@@ -518,9 +569,11 @@ function ExamPractice() {
               return (
                 <button 
                   key={sub.id}
+                  type="button"
                   onClick={() => {
+                    setSetupNotice("");
                     if (!isAllowed) {
-                      alert("This subject requires an activated EduDrill product key. Please activate your product.");
+                      setLockedSubjectName(sub.name);
                       return;
                     }
                     handleSubjectToggle(sub.id);
@@ -585,15 +638,15 @@ function ExamPractice() {
               onClick={() => handleNextToConfig()}
               disabled={!isReadyToProceed}
               style={{ 
-                padding: '18px 48px', 
-                background: isReadyToProceed ? theme.amberGold : '#CBD5E1', 
+                padding: '16px 40px', 
+                background: isReadyToProceed ? theme.blueAccent : '#CBD5E1', 
                 color: '#FFFFFF', 
                 border: 'none', 
-                borderRadius: 14, 
+                borderRadius: 12, 
                 cursor: isReadyToProceed ? 'pointer' : 'not-allowed', 
-                fontSize: '18px', 
-                fontWeight: '800',
-                boxShadow: isReadyToProceed ? '0 8px 20px -4px rgba(217, 119, 6, 0.4)' : 'none',
+                fontSize: '17px', 
+                fontWeight: '700',
+                boxShadow: isReadyToProceed ? '0 6px 16px -4px rgba(37, 99, 235, 0.35)' : 'none',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px'
@@ -604,6 +657,13 @@ function ExamPractice() {
           </div>
 
         </div>
+
+        <DesktopLockModal
+          isOpen={!!lockedSubjectName}
+          title={`${lockedSubjectName} is Locked`}
+          message="This subject requires product activation on your device. Unlock all subjects and practice sets in Activation Settings."
+          onClose={() => setLockedSubjectName("")}
+        />
       </main>
     );
   }
@@ -805,26 +865,31 @@ function ExamPractice() {
               onClick={startPractice}
               disabled={isLoading}
               style={{ 
-                padding: '18px 48px', 
-                background: theme.amberGold, 
+                padding: '16px 40px', 
+                background: theme.blueAccent, 
                 color: '#FFF', 
                 border: 'none', 
-                borderRadius: 14, 
+                borderRadius: 12, 
                 cursor: isLoading ? 'not-allowed' : 'pointer', 
-                fontSize: '19px', 
-                fontWeight: '800', 
+                fontSize: '17px', 
+                fontWeight: '700', 
                 width: '100%', 
                 opacity: isLoading ? 0.7 : 1,
-                boxShadow: '0 8px 24px -4px rgba(217, 119, 6, 0.45)',
+                boxShadow: '0 6px 18px -4px rgba(37, 99, 235, 0.35)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '12px'
+                gap: '10px'
               }}
             >
-              {isLoading ? 'Preparing Practice Engine...' : 'Launch Practice Session →'}
+              {isLoading ? 'Loading Practice Questions...' : 'Start Practice Session'} {!isLoading && <FaArrowRight style={{ fontSize: '14px' }} />}
             </button>
           </div>
+          {setupNotice && (
+            <div className="d-alert-error" style={{ marginTop: '18px' }} role="alert">
+              {setupNotice}
+            </div>
+          )}
         </div>
       </main>
     );
@@ -1068,37 +1133,32 @@ function ExamPractice() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: theme.blueAccent, color: '#FFF', padding: '4px 12px', borderRadius: 20, fontSize: '12px', fontWeight: '800' }}>
                         <FaCheck style={{ fontSize: '10px' }} /> Selected
                       </div>
-                    ) : (
-                      <span className="kbd-badge">[{letter}]</span>
-                    )}
+                    ) : null}
                   </label>
                 );
               })}
             </div>
 
-            {/* Answer Reveal Button */}
-            <div style={{ marginTop: '28px', display: 'flex', justifyContent: 'center' }}>
+            {/* Answer Reveal Button (Practice Mode Learning Aid) */}
+            <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
               <button 
-                className="edudrill-btn"
+                type="button"
+                className={isRevealed ? 'd-btn-secondary' : 'd-btn-primary'}
                 onClick={() => toggleReveal(currentIndex)}
                 style={{ 
-                  padding: '12px 28px', 
-                  background: isRevealed ? theme.surface : theme.amberGold, 
-                  color: isRevealed ? theme.amberGold : '#FFFFFF', 
-                  border: `2px solid ${theme.amberGold}`, 
-                  borderRadius: 12, 
-                  cursor: 'pointer', 
-                  fontWeight: '800', 
-                  fontSize: '15px',
-                  display: 'flex',
+                  padding: '10px 24px', 
+                  display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: isRevealed ? 'none' : '0 4px 14px rgba(217, 119, 6, 0.25)'
+                  fontSize: '14px'
                 }}
               >
                 <FaLightbulb />
-                {isRevealed ? "Hide Answer & Explanation (S)" : "Reveal Answer & Explanation (S)"}
+                {isRevealed ? "Hide Answer & Explanation" : "Check Answer & Explanation"}
               </button>
+              <span style={{ fontSize: '12px', color: theme.textMuted }}>
+                Practice Mode lets you check solutions while studying (optional shortcut: S).
+              </span>
             </div>
 
             {/* Pedagogical Explanation Card */}
@@ -1127,66 +1187,36 @@ function ExamPractice() {
           </div>
 
           {/* Bottom Dock with 8-Key JAMB Reference */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 940, width: '100%', margin: '24px auto 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', maxWidth: 940, width: '100%', margin: '24px auto 16px' }}>
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-secondary"
               onClick={goPrev} 
               disabled={currentIndex === 0}
-              style={{ 
-                padding: '14px 28px', 
-                background: currentIndex === 0 ? theme.canvasBg : theme.surface, 
-                color: currentIndex === 0 ? theme.textMuted : theme.navyDark, 
-                border: `1.5px solid ${theme.borderMedium}`, 
-                borderRadius: 12, 
-                cursor: currentIndex === 0 ? 'not-allowed' : 'pointer', 
-                fontSize: '15px', 
-                fontWeight: '700', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '8px' 
-              }}
+              style={{ padding: '12px 22px' }}
             >
-              <FaArrowLeft /> Previous <span className="kbd-badge">[P]</span>
+              <FaArrowLeft /> Previous Question
             </button>
 
-            {/* Center JAMB Shortcut Dock */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 18px', background: theme.surface, borderRadius: '12px', border: `1px solid ${theme.borderLight}`, fontSize: '12px', color: theme.textSecondary, fontWeight: '600' }}>
-              <span><span className="kbd-badge">A-D</span> Select</span>
-              <span style={{ color: theme.borderMedium }}>•</span>
-              <span><span className="kbd-badge">P</span> Prev</span>
-              <span style={{ color: theme.borderMedium }}>•</span>
-              <span><span className="kbd-badge">N</span> Next</span>
-              <span style={{ color: theme.borderMedium }}>•</span>
-              <span><span className="kbd-badge">S</span> Reveal</span>
-            </div>
+            <span style={{ fontSize: '12px', color: theme.textMuted, fontWeight: '500' }}>
+              Optional shortcuts: A–D answer, P previous, N next, S check answer
+            </span>
 
             <button 
-              className="edudrill-btn"
+              type="button"
+              className="d-btn-primary"
               onClick={goNext} 
               disabled={currentIndex === questions.length - 1}
-              style={{ 
-                padding: '14px 32px', 
-                background: currentIndex === questions.length - 1 ? theme.canvasBg : theme.navyBrand, 
-                color: currentIndex === questions.length - 1 ? theme.textMuted : '#FFFFFF', 
-                border: 'none', 
-                borderRadius: 12, 
-                cursor: currentIndex === questions.length - 1 ? 'not-allowed' : 'pointer', 
-                fontSize: '15px', 
-                fontWeight: '700', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '8px', 
-                boxShadow: currentIndex === questions.length - 1 ? 'none' : '0 4px 14px rgba(18, 59, 114, 0.25)' 
-              }}
+              style={{ padding: '12px 26px' }}
             >
-              Next <span className="kbd-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF', borderColor: 'transparent' }}>[N]</span> <FaArrowRight />
+              Next Question <FaArrowRight />
             </button>
           </div>
 
         </div>
 
         {/* 3. SIDE QUESTION NAVIGATOR (High Contrast 3-State Panel) */}
-        <div style={{ width: '340px', background: theme.surface, borderLeft: `1px solid ${theme.borderLight}`, display: 'flex', flexDirection: 'column', zIndex: 40 }}>
+        <div style={{ width: 'clamp(260px, 26vw, 330px)', flexShrink: 0, background: theme.surface, borderLeft: `1px solid ${theme.borderLight}`, display: 'flex', flexDirection: 'column', zIndex: 40 }}>
           
           {/* Progress Header */}
           <div style={{ padding: '24px 20px', borderBottom: `1px solid ${theme.borderLight}`, background: theme.canvasBg }}>
@@ -1273,49 +1303,32 @@ function ExamPractice() {
       </div>
 
       {/* Safety End Practice Modal */}
-      {showEndModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(11, 33, 68, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div style={{ background: theme.surface, maxWidth: 480, width: '100%', borderRadius: 20, padding: '36px', textAlign: 'center', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', border: `1px solid ${theme.borderLight}` }}>
-            <div style={{ width: 64, height: 64, borderRadius: '50%', background: theme.amberLight, color: theme.amberGold, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px', margin: '0 auto 20px' }}>
-              <FaExclamationTriangle />
-            </div>
-            
-            <h3 style={{ color: theme.navyDark, fontSize: '22px', fontWeight: '800', margin: '0 0 10px 0' }}>
-              End Practice Session?
-            </h3>
-            
-            <p style={{ color: theme.textSecondary, fontSize: '15px', lineHeight: 1.6, margin: '0 0 24px 0' }}>
-              You have answered <strong>{totalAnswered}</strong> out of <strong>{questions.length}</strong> questions. 
-              {questions.length - totalAnswered > 0 && (
-                <span style={{ display: 'block', marginTop: '6px', color: theme.amberGold, fontWeight: '700' }}>
-                  You still have {questions.length - totalAnswered} unanswered questions.
-                </span>
-              )}
-            </p>
+      <DesktopConfirmModal
+        isOpen={showEndModal}
+        title="End Practice Session?"
+        message={`You have answered ${totalAnswered} out of ${questions.length} questions.${questions.length - totalAnswered > 0 ? ` There are still ${questions.length - totalAnswered} unanswered question(s).` : ""}`}
+        confirmLabel="Yes, End Session"
+        cancelLabel="Keep Practising"
+        isDanger
+        onCancel={() => setShowEndModal(false)}
+        onConfirm={() => {
+          setShowEndModal(false);
+          setIsPracticing(false);
+        }}
+      />
 
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button 
-                onClick={() => setShowEndModal(false)}
-                className="edudrill-btn"
-                style={{ flex: 1, padding: '14px', borderRadius: 12, border: `2px solid ${theme.borderMedium}`, background: theme.surface, color: theme.navyDark, fontWeight: '700', fontSize: '15px', cursor: 'pointer' }}
-              >
-                Keep Practicing <span className="kbd-badge">[R]</span>
-              </button>
-              
-              <button 
-                onClick={() => {
-                  setShowEndModal(false);
-                  setIsPracticing(false);
-                }}
-                className="edudrill-btn"
-                style={{ flex: 1, padding: '14px', borderRadius: 12, border: 'none', background: theme.crimsonAlert, color: '#FFF', fontWeight: '700', fontSize: '15px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(220, 38, 38, 0.25)' }}
-              >
-                Yes, End Session <span className="kbd-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF', borderColor: 'transparent' }}>[Y]</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DesktopConfirmModal
+        isOpen={showTimeoutModal}
+        title="Time Is Up"
+        message={`Your practice timer has finished. You answered ${totalAnswered} out of ${questions.length} questions.`}
+        confirmLabel="Return to Practice Setup"
+        cancelLabel="Review Current Question"
+        onCancel={() => setShowTimeoutModal(false)}
+        onConfirm={() => {
+          setShowTimeoutModal(false);
+          setIsPracticing(false);
+        }}
+      />
 
       {showCalculator && <Calculator onClose={() => setShowCalculator(false)} />}
       {showDictionary && <Dictionary onClose={() => setShowDictionary(false)} />}

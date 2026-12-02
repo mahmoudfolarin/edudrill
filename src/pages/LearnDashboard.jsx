@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import useMobile from "../hooks/useMobile";
+import DesktopShell from "../components/desktop/DesktopShell";
 import "../styles/classroom.css";
 import {
   fetchLearnDashboard,
@@ -12,6 +14,7 @@ import { isProductActivated, FREE_SUBJECTS } from "../components/ActivationLock"
 const EXAMS = ["waec", "jamb", "neco", "gce"];
 
 export default function LearnDashboard() {
+  const { isMobile } = useMobile();
   const { exam = "waec" } = useParams();
   const navigate = useNavigate();
   const activeExam = exam.toLowerCase();
@@ -49,8 +52,9 @@ export default function LearnDashboard() {
   const recommendedRevision = data?.recommendedRevision || [];
   const progress = data?.progressSummary || {};
 
-  return (
-    <main className="cls-shell">
+  const content = (
+    <main className="cls-shell" style={isMobile ? undefined : { minHeight: "auto", background: "transparent" }}>
+      {isMobile && (
       <header className="cls-topbar">
         <div className="cls-topbar-left">
           <Link to={`/dashboard/${activeExam}`} className="cls-back-btn">
@@ -72,8 +76,9 @@ export default function LearnDashboard() {
           </Link>
         </div>
       </header>
+      )}
 
-      <div className="cls-container">
+      <div className="cls-container" style={isMobile ? undefined : { padding: 0, maxWidth: "none" }}>
         {loading && (
           <div className="cls-card" style={{ textAlign: "center", padding: "48px 20px" }}>
             <div className="cls-thinking-bar" style={{ margin: "0 auto 10px" }}>
@@ -356,5 +361,26 @@ export default function LearnDashboard() {
         )}
       </div>
     </main>
+  );
+
+  if (isMobile) return content;
+
+  return (
+    <DesktopShell
+      exam={activeExam}
+      title={`${activeExam.toUpperCase()} Classroom Hub`}
+      activeSection="classroom"
+      breadcrumbs={[
+        { label: "Dashboard", to: `/dashboard/${activeExam}` },
+        { label: "Classroom" },
+      ]}
+      headerActions={
+        <Link to={`/dashboard/${activeExam}/learn/insights`} className="d-btn d-btn-secondary d-btn-sm">
+          Learning Insights
+        </Link>
+      }
+    >
+      {content}
+    </DesktopShell>
   );
 }

@@ -20,9 +20,10 @@ function UserHeader() {
 
   if (isMobile) return null;
 
-  // Hide on landing page, onboarding, dedicated exam/practice modes, and fullscreen AI Classroom
+  // Hide on landing page, onboarding, dashboard shell routes (handled by DesktopShell), CBT/practice, and AI Classroom
   const isClassroomRoom = /\/learn\/\d+(\/|$)/.test(location.pathname);
-  const isHidden = location.pathname === '/' || location.pathname === '/onboarding' || location.pathname.includes('/cbt') || location.pathname.includes('/practice') || isClassroomRoom;
+  const isDashboardRoute = location.pathname.startsWith('/dashboard/');
+  const isHidden = location.pathname === '/' || location.pathname === '/onboarding' || location.pathname === '/profile' || isDashboardRoute || location.pathname.includes('/cbt') || location.pathname.includes('/practice') || isClassroomRoom;
   if (isHidden) return null;
 
   return (

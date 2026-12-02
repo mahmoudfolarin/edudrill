@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import useMobile from "../hooks/useMobile"
 import MobileTopic from "./mobile/MobileTopic"
+import DesktopShell from "../components/desktop/DesktopShell"
 
 function Topic() {
   const { isMobile } = useMobile()
@@ -87,51 +88,23 @@ function Topic() {
   }
 
   return (
-    <main className="topic-page">
-
-      {/* Header */}
-      <header className="topic-header">
-        <Link
-          to={`/dashboard/${exam}/subjects/${subject}/learn`}
-          className="topic-back-link"
-        >
-          ← Back to syllabus
+    <DesktopShell
+      exam={exam}
+      title={topic.title}
+      activeSection="classroom"
+      breadcrumbs={[
+        { label: "Dashboard", to: `/dashboard/${exam}` },
+        { label: "Subjects", to: `/dashboard/${exam}/subjects` },
+        { label: topic.subject_name || subject, to: `/dashboard/${exam}/subjects/${subject}/learn` },
+        { label: topic.title },
+      ]}
+      headerActions={
+        <Link to={`/dashboard/${exam}/subjects/${subject}/learn`} className="d-btn d-btn-secondary d-btn-sm">
+          ← All Topics
         </Link>
-
-        <Link to="/" className="topic-brand">
-          <div className="topic-brand-icon"><img src="/assets/edudrill_logo.jpg" alt="EduDrill" style={{ width: "100%", height: "100%", borderRadius: "inherit" }} /></div>
-
-          <div>
-            <strong>EduDrill</strong>
-            <span>Smart Exam Preparation</span>
-          </div>
-        </Link>
-      </header>
-
-      {/* Main */}
-      <section className="topic-container">
-
-        {/* Breadcrumb */}
-        <div className="topic-breadcrumbs">
-          <Link to="/exams">Examinations</Link>
-          <span>›</span>
-
-          <Link to={`/dashboard/${exam}`}>
-            {exam.toUpperCase()}
-          </Link>
-
-          <span>›</span>
-
-          <Link
-            to={`/dashboard/${exam}/subjects/${subject}/learn`}
-          >
-            {topic.subject_name}
-          </Link>
-
-          <span>›</span>
-
-          <strong>{topic.title}</strong>
-        </div>
+      }
+    >
+      <section className="topic-container" style={{ padding: 0, maxWidth: "none" }}>
 
         {/* Hero */}
         <section className="topic-hero">
@@ -294,20 +267,7 @@ function Topic() {
           </div>
         </section>
       </section>
-
-      {/* Footer */}
-      <footer className="topic-footer">
-        <div>
-          <strong>EduDrill</strong>
-          <span>Smart Exam Preparation</span>
-        </div>
-
-        <p>
-          Prepare smarter. Practice better. Perform with confidence.
-        </p>
-      </footer>
-
-    </main>
+    </DesktopShell>
   )
 }
 

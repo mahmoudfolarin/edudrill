@@ -39,7 +39,7 @@ import StudentOnboarding from "./pages/StudentOnboarding"
 import UserHeader from "./components/UserHeader";
 import AdminProtectedRoute from "./components/AdminProtectedRoute";
 import MobileBottomNav from "./components/mobile/MobileBottomNav";
-import MobileProfile from "./pages/mobile/MobileProfile";
+import Profile from "./pages/Profile";
 
 function App() {
   useEffect(() => {
@@ -74,6 +74,7 @@ function App() {
       <Route path="/dashboard/:exam/practice" element={<ErrorBoundary><ExamPractice /></ErrorBoundary>} />
       <Route path="/dashboard/:exam/cbt" element={<ExamCBT />} />
       <Route path="/dashboard/:exam/performance" element={<Performance />} />
+      <Route path="/dashboard/:exam/bookmarks" element={<Bookmarks />} />
       <Route path="/dashboard/:exam/learn" element={<LearnDashboard />} />
       <Route path="/dashboard/:exam/learn/insights" element={<LearningInsights />} />
 
@@ -150,8 +151,8 @@ function App() {
   path="/dashboard/:exam/subjects/:subject/ai-tutor/history"
   element={<AITutorHistory />}
 />
-      <Route path="/profile" element={<MobileProfile />} />
-      <Route path="/dashboard/:exam/profile" element={<MobileProfile />} />
+      <Route path="/profile" element={<Profile />} />
+      <Route path="/dashboard/:exam/profile" element={<Profile />} />
       <Route path="*" element={<Home />} />
     </Routes>
     <MobileBottomNav />

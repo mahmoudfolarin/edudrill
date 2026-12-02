@@ -1,267 +1,376 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import useMobile from "../hooks/useMobile";
 import MobilePerformance from "./mobile/MobilePerformance";
+import DesktopShell from "../components/desktop/DesktopShell";
+import {
+  DesktopLoadingCard,
+  DesktopErrorCard,
+  DesktopEmptyCard,
+} from "../components/desktop/DesktopStatusStates";
 import { getUserIdentifier } from "../utils/userScope";
 
 export default function Performance() {
   const { isMobile } = useMobile();
-  const { exam, subject } = useParams();
+  const { exam = "waec", subject } = useParams();
+  const activeExam = exam.toLowerCase();
+
   const [performances, setPerformances] = useState([]);
   const [selectedPerf, setSelectedPerf] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    const userId = getUserIdentifier();
-    if (window.desktopApi) {
-      window.desktopApi.getPerformance(userId)
-        .then(data => {
-          const filtered = (data || [])
-            .filter(p => p.exam === exam && (!subject || p.subject === subject))
-            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-          setPerformances(filtered);
-        })
-        .catch(err => console.error("Error fetching desktop performances:", err));
-      return;
-    }
-    fetch(`/api/user/performance?userId=${encodeURIComponent(userId)}`)
-      .then(res => res.json())
-      .then(data => {
-        const filtered = data
-          .filter(p => p.exam === exam && (!subject || p.subject === subject))
+  const loadPerformances = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const userId = getUserIdentifier();
+      if (window.desktopApi) {
+        const data = await window.desktopApi.getPerformance(userId);
+        const filtered = (data || [])
+          .filter((p) => p.exam === activeExam && (!subject || p.subject === subject))
           .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         setPerformances(filtered);
-      })
-      .catch(err => console.error("Error fetching performances:", err));
-  }, [exam, subject]);
+        return;
+      }
+      const res = await fetch(`/api/user/performance?userId=${encodeURIComponent(userId)}`);
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data)) {
+        throw new Error("Could not load score history");
+      }
+      const filtered = data
+        .filter((p) => p.exam === activeExam && (!subject || p.subject === subject))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      setPerformances(filtered);
+    } catch (err) {
+      console.error("Error fetching performances:", err);
+      setError("We could not load your performance history right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeExam, subject]);
 
-  const calculateAverage = () => {
-    if (performances.length === 0) return 0;
-    const sum = performances.reduce((acc, p) => acc + p.percentage, 0);
-    return Math.round(sum / performances.length);
-  };
-
-  const formatTime = (secs) => {
-    if (!secs) return "00:00";
-    const m = Math.floor(secs / 60).toString().padStart(2, '0');
-    const s = (secs % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
-  };
+  useEffect(() => {
+    if (!isMobile) {
+      loadPerformances();
+    }
+  }, [isMobile, loadPerformances]);
 
   if (isMobile) {
     return <MobilePerformance />;
   }
 
+  const calculateAverage = () => {
+    if (performances.length === 0) return 0;
+    const sum = performances.reduce((acc, p) => acc + (p.percentage || 0), 0);
+    return Math.round(sum / performances.length);
+  };
+
+  const totalQuestionsAttempted = performances.reduce((acc, p) => acc + (p.total || 0), 0);
+  const totalCorrectAnswers = performances.reduce((acc, p) => acc + (p.correct_count ?? p.score ?? 0), 0);
+
+  const formatTime = (secs) => {
+    if (!secs) return "00:00";
+    const m = Math.floor(secs / 60).toString().padStart(2, "0");
+    const s = (secs % 60).toString().padStart(2, "0");
+    return `${m}:${s}`;
+  };
+
+  const subjectLabel = subject
+    ? subject
+      .split("-")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ")
+    : null;
+
+  const breadcrumbs = subject
+    ? [
+      { label: "Dashboard", to: `/dashboard/${activeExam}` },
+      { label: "Subjects", to: `/dashboard/${activeExam}/subjects` },
+      { label: subjectLabel, to: `/dashboard/${activeExam}/subjects/${subject}` },
+      { label: "Performance" },
+    ]
+    : [
+      { label: "Dashboard", to: `/dashboard/${activeExam}` },
+      { label: "Performance" },
+    ];
+
   if (selectedPerf) {
-    const cPct = (selectedPerf.correct_count / selectedPerf.total) * 100 || 0;
-    const wPct = (selectedPerf.wrong_count / selectedPerf.total) * 100 || 0;
-
     return (
-      <main style={{ minHeight: '100vh', background: '#F8FAFC', padding: '40px', fontFamily: "'Inter', sans-serif" }}>
-        <button 
-          onClick={() => setSelectedPerf(null)}
-          style={{ background: 'transparent', border: '1px solid #CBD5E1', padding: '10px 20px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600', color: '#1E293B', marginBottom: '24px', transition: 'all 0.2s' }}
-          onMouseOver={e => e.currentTarget.style.background = '#F1F5F9'}
-          onMouseOut={e => e.currentTarget.style.background = 'transparent'}
-        >
-          ← Back to Performance History
-        </button>
+      <DesktopShell
+        exam={activeExam}
+        title="Test Result Review"
+        activeSection="performance"
+        breadcrumbs={[
+          ...breadcrumbs,
+          { label: (selectedPerf.subject || "Review").replace(/-/g, " ") },
+        ]}
+        headerActions={
+          <button
+            type="button"
+            onClick={() => setSelectedPerf(null)}
+            className="d-btn d-btn-secondary d-btn-sm"
+          >
+            ← Back to Performance History
+          </button>
+        }
+      >
+        <div style={{ display: "grid", gap: "20px" }}>
+          <section
+            className="d-card"
+            style={{
+              background: "#0B2144",
+              color: "#FFFFFF",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "20px",
+              padding: "24px 28px",
+            }}
+          >
+            <div>
+              <span className="d-badge" style={{ background: "rgba(96, 165, 250, 0.22)", color: "#DBEAFE", border: "none", marginBottom: "8px" }}>
+                {selectedPerf.type || "Assessment"}
+              </span>
+              <h2 style={{ margin: "0 0 6px 0", fontSize: "26px", fontWeight: 800, textTransform: "capitalize", color: "#FFFFFF" }}>
+                {(selectedPerf.subject || "Exam").replace(/-/g, " ")}
+              </h2>
+              <p style={{ margin: 0, fontSize: "14px", color: "#CBD5E1" }}>
+                Date: {new Date(selectedPerf.created_at).toLocaleDateString()} &middot; Time Used:{" "}
+                {formatTime(selectedPerf.time_used)}
+              </p>
+            </div>
 
-        <div style={{ background: 'linear-gradient(135deg, #0ea5e9 0%, #1e40af 100%)', borderRadius: '24px', padding: '40px', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 20px 40px -10px rgba(30, 64, 175, 0.4)', marginBottom: '40px' }}>
-          <div>
-            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '6px 16px', borderRadius: '20px', fontSize: '14px', fontWeight: '600', letterSpacing: '1px', textTransform: 'uppercase' }}>{selectedPerf.type}</span>
-            <h1 style={{ fontSize: '42px', fontWeight: '800', margin: '16px 0 8px 0', textTransform: 'capitalize' }}>{selectedPerf.subject.replace(/-/g, ' ')}</h1>
-            <div style={{ display: 'flex', gap: '24px', opacity: 0.9, fontSize: '15px' }}>
-              <span>📅 {new Date(selectedPerf.created_at).toLocaleDateString()}</span>
-              <span>⏱ Time Used: {formatTime(selectedPerf.time_used)}</span>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: "44px", fontWeight: 900, lineHeight: 1 }}>
+                {selectedPerf.percentage}%
+              </div>
+              <div style={{ fontSize: "14px", color: "#DBEAFE", fontWeight: 700, marginTop: "4px" }}>
+                Score: {selectedPerf.score} / {selectedPerf.total}
+              </div>
+            </div>
+          </section>
+
+          <div className="d-grid-4">
+            <div className="d-card" style={{ padding: "16px" }}>
+              <strong style={{ display: "block", fontSize: "22px", color: "#0B2144" }}>{selectedPerf.total}</strong>
+              <span className="d-support">Questions Attempted</span>
+            </div>
+            <div className="d-card" style={{ padding: "16px" }}>
+              <strong style={{ display: "block", fontSize: "22px", color: "#15803D" }}>{selectedPerf.correct_count ?? 0}</strong>
+              <span className="d-support">Correct Answers</span>
+            </div>
+            <div className="d-card" style={{ padding: "16px" }}>
+              <strong style={{ display: "block", fontSize: "22px", color: "#DC2626" }}>{selectedPerf.wrong_count ?? 0}</strong>
+              <span className="d-support">Incorrect Answers</span>
+            </div>
+            <div className="d-card" style={{ padding: "16px" }}>
+              <strong style={{ display: "block", fontSize: "22px", color: "#64748B" }}>{selectedPerf.unanswered_count ?? 0}</strong>
+              <span className="d-support">Unanswered</span>
             </div>
           </div>
-          <div style={{ textAlign: 'center', background: 'rgba(255,255,255,0.1)', padding: '24px', borderRadius: '20px', backdropFilter: 'blur(10px)' }}>
-            <div style={{ fontSize: '56px', fontWeight: '900', lineHeight: 1 }}>{selectedPerf.percentage}%</div>
-            <div style={{ fontSize: '16px', fontWeight: '600', marginTop: '8px', opacity: 0.9 }}>Overall Score</div>
-          </div>
-        </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '40px' }}>
-          <div style={{ background: 'white', padding: '32px', borderRadius: '20px', boxShadow: '0 4px 15px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ color: '#1E293B', fontSize: '20px', fontWeight: '800', marginBottom: '24px' }}>Overview</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '16px', borderBottom: '1px solid #E2E8F0' }}>
-                <span style={{ color: '#64748B', fontWeight: '600' }}>Score</span>
-                <strong style={{ color: '#1E293B' }}>{selectedPerf.score} / {selectedPerf.total}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '16px', borderBottom: '1px solid #E2E8F0' }}>
-                <span style={{ color: '#64748B', fontWeight: '600' }}>Correct Answers</span>
-                <strong style={{ color: '#3B82F6' }}>{selectedPerf.correct_count}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '16px', borderBottom: '1px solid #E2E8F0' }}>
-                <span style={{ color: '#64748B', fontWeight: '600' }}>Wrong Answers</span>
-                <strong style={{ color: '#1E40AF' }}>{selectedPerf.wrong_count}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#64748B', fontWeight: '600' }}>Unanswered</span>
-                <strong style={{ color: '#94A3B8' }}>{selectedPerf.unanswered_count}</strong>
-              </div>
-            </div>
-          </div>
+          <h2 className="d-h2">Question-by-Question Review</h2>
 
-          <div style={{ background: 'white', padding: '32px', borderRadius: '20px', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <h3 style={{ color: '#1E293B', fontSize: '20px', fontWeight: '800', marginBottom: '24px', alignSelf: 'flex-start' }}>Chart Breakdown</h3>
-            <div style={{ position: 'relative', width: 180, height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-               <svg viewBox="0 0 31.831 31.831" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)', borderRadius: '50%' }}>
-                 <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#E2E8F0" strokeWidth="31.831" />
-                 <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#1E40AF" strokeWidth="31.831" strokeDasharray={`${cPct + wPct} 100`} />
-                 <circle r="15.9155" cx="15.9155" cy="15.9155" fill="transparent" stroke="#3B82F6" strokeWidth="31.831" strokeDasharray={`${cPct} 100`} />
-               </svg>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '16px', marginTop: '24px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#3B82F6', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: '#334155', fontWeight: '600' }}>Correct</span></div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#1E40AF', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: '#334155', fontWeight: '600' }}>Wrong</span></div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><div style={{ width: 12, height: 12, background: '#E2E8F0', borderRadius: '50%' }}></div><span style={{ fontSize: '14px', color: '#334155', fontWeight: '600' }}>Skipped</span></div>
-            </div>
-          </div>
-        </div>
+          {!selectedPerf.detailed_responses || selectedPerf.detailed_responses.length === 0 ? (
+            <DesktopEmptyCard
+              title="No question breakdown saved for this session"
+              message="Your final score was recorded, though individual question answers were not stored for this older session."
+            />
+          ) : (
+            <div style={{ display: "grid", gap: "14px" }}>
+              {selectedPerf.detailed_responses.map((item, i) => {
+                const isCorrect =
+                  typeof item.is_correct === "boolean"
+                    ? item.is_correct
+                    : item.status === "correct";
+                const isAnswered =
+                  typeof item.is_answered === "boolean"
+                    ? item.is_answered
+                    : item.status === "correct" || item.status === "wrong";
+                const qText =
+                  item.question_text ||
+                  item.question?.question ||
+                  item.question?.question_text ||
+                  "Question";
+                const chosen = item.selected ?? item.userAns;
+                const correctVal = item.correct ?? item.correctAns;
 
-        <h2 style={{ color: '#0F172A', fontSize: '24px', fontWeight: '800', marginBottom: '24px' }}>Question Review</h2>
-        
-        {(!selectedPerf.detailed_responses || selectedPerf.detailed_responses.length === 0) ? (
-          <div style={{ background: 'white', padding: '40px', borderRadius: '20px', textAlign: 'center', color: '#64748B' }}>
-            No detailed responses available for this session.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            {selectedPerf.detailed_responses.map((q, i) => {
-              const statusColor = q.is_correct ? '#3B82F6' : (q.is_answered ? '#1E40AF' : '#94A3B8');
-              const statusLabel = q.is_correct ? 'Correct' : (q.is_answered ? 'Wrong' : 'Unanswered');
-              
-              return (
-                <div key={i} style={{ background: 'white', borderRadius: '20px', overflow: 'hidden', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', border: `1px solid ${q.is_correct ? 'rgba(59, 130, 246, 0.2)' : 'rgba(30, 64, 175, 0.1)'}` }}>
-                  <div style={{ padding: '20px 24px', background: q.is_correct ? 'rgba(59, 130, 246, 0.05)' : 'rgba(30, 64, 175, 0.03)', borderBottom: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: '700', color: '#334155' }}>Question {i + 1}</span>
-                    <span style={{ background: statusColor, color: 'white', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '700', textTransform: 'uppercase' }}>
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <div style={{ padding: '24px' }}>
-                    <div style={{ fontSize: '16px', color: '#1E293B', lineHeight: 1.6, marginBottom: '24px' }} dangerouslySetInnerHTML={{ __html: q.question_text }}></div>
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <div style={{ display: 'flex', gap: '16px', padding: '16px', background: '#F8FAFC', borderRadius: '12px' }}>
-                        <strong style={{ color: '#64748B', width: '120px', flexShrink: 0 }}>Your Answer:</strong>
-                        <span style={{ color: q.is_answered ? (q.is_correct ? '#3B82F6' : '#1E40AF') : '#94A3B8', fontWeight: q.is_answered ? '600' : '400' }} dangerouslySetInnerHTML={{ __html: q.selected || 'None' }}></span>
+                return (
+                  <article
+                    key={i}
+                    className="d-card"
+                    style={{
+                      borderColor: isCorrect ? "#BBF7D0" : "#FECACA",
+                      display: "grid",
+                      gap: "10px",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong style={{ fontSize: "14px", color: "#0B2144" }}>Question {i + 1}</strong>
+                      <span className={`d-badge ${isCorrect ? "d-badge-green" : isAnswered ? "d-badge-red" : "d-badge-slate"}`}>
+                        {isCorrect ? "Correct" : isAnswered ? "Incorrect" : "Unanswered"}
+                      </span>
+                    </div>
+
+                    <div
+                      className="d-prose"
+                      style={{ fontWeight: 600 }}
+                      dangerouslySetInnerHTML={{ __html: qText }}
+                    />
+
+                    <div className="d-grid-2">
+                      <div className={`d-alert ${isCorrect ? "d-alert-success" : "d-alert-error"}`}>
+                        <strong>Your Answer:</strong>{" "}
+                        <span dangerouslySetInnerHTML={{ __html: chosen || "Not answered" }} />
                       </div>
-                      
-                      {!q.is_correct && (
-                        <div style={{ display: 'flex', gap: '16px', padding: '16px', background: 'rgba(59, 130, 246, 0.05)', borderRadius: '12px' }}>
-                          <strong style={{ color: '#3B82F6', width: '120px', flexShrink: 0 }}>Correct Answer:</strong>
-                          <span style={{ color: '#1E293B', fontWeight: '600' }} dangerouslySetInnerHTML={{ __html: q.correct }}></span>
+                      {!isCorrect && correctVal && (
+                        <div className="d-alert d-alert-info">
+                          <strong>Correct Answer:</strong>{" "}
+                          <span dangerouslySetInnerHTML={{ __html: correctVal }} />
                         </div>
                       )}
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </DesktopShell>
     );
   }
 
   return (
-    <main className="dashboard-layout" style={{ background: '#F8FAFC', minHeight: '100vh', padding: '40px', fontFamily: "'Inter', sans-serif" }}>
-      <header style={{ 
-        background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)', 
-        borderRadius: '24px', 
-        padding: '40px', 
-        marginBottom: '40px', 
-        color: 'white',
-        boxShadow: '0 20px 40px -10px rgba(59, 130, 246, 0.4)'
-      }}>
-        <Link to={subject ? `/dashboard/${exam}/subjects/${subject}` : `/dashboard/${exam}`} style={{ color: 'rgba(255,255,255,0.9)', textDecoration: 'none', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px', marginBottom: '24px', transition: 'color 0.2s' }} onMouseOver={e => e.currentTarget.style.color = 'white'} onMouseOut={e => e.currentTarget.style.color = 'rgba(255,255,255,0.9)'}>
-          <span style={{ background: 'rgba(255,255,255,0.15)', padding: '8px 16px', borderRadius: '12px', backdropFilter: 'blur(5px)' }}>← Back to {subject ? 'Subject' : 'Dashboard'}</span>
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-          <div style={{ background: 'rgba(255,255,255,0.2)', padding: '20px', borderRadius: '20px', fontSize: '32px', backdropFilter: 'blur(10px)', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>📈</div>
-          <div>
-            <h1 style={{ color: 'white', fontSize: '36px', fontWeight: '800', margin: '0 0 8px 0', letterSpacing: '-0.5px' }}>Performance History</h1>
-            <p style={{ color: 'rgba(255,255,255,0.9)', fontSize: '18px', margin: 0, fontWeight: '500' }}>Review your past exams, identify mistakes, and improve.</p>
-          </div>
+    <DesktopShell
+      exam={activeExam}
+      title={subjectLabel ? `${subjectLabel} Performance` : `${activeExam.toUpperCase()} Performance`}
+      activeSection="performance"
+      breadcrumbs={breadcrumbs}
+    >
+      <div style={{ display: "grid", gap: "20px" }}>
+        <div>
+          <h2 className="d-h1" style={{ marginBottom: "6px" }}>
+            Your Scores &amp; Progress
+          </h2>
+          <p className="d-body">
+            Every test, past question paper, and topic quiz you finish is recorded here so you can see where to improve.
+          </p>
         </div>
-      </header>
 
-      {performances.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '40px' }}>
-          <div style={{ background: 'white', padding: '32px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', border: '1px solid #F1F5F9' }}>
-            <div style={{ width: '64px', height: '64px', borderRadius: '16px', background: 'rgba(59, 130, 246, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', color: '#3B82F6' }}>🎯</div>
-            <div>
-              <span style={{ display: 'block', color: '#64748B', fontSize: '14px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '4px' }}>Average Score</span>
-              <div style={{ fontSize: '36px', fontWeight: '900', color: '#1E293B', lineHeight: 1 }}>
-                {calculateAverage()}%
-              </div>
-            </div>
-          </div>
-          <div style={{ background: 'white', padding: '32px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', border: '1px solid #F1F5F9' }}>
-            <div style={{ width: '64px', height: '64px', borderRadius: '16px', background: 'rgba(30, 64, 175, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', color: '#1E40AF' }}>📚</div>
-            <div>
-              <span style={{ display: 'block', color: '#64748B', fontSize: '14px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '4px' }}>Sessions Taken</span>
-              <div style={{ fontSize: '36px', fontWeight: '900', color: '#1E293B', lineHeight: 1 }}>
-                {performances.length}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+        {loading && (
+          <DesktopLoadingCard
+            title="Loading your test history..."
+            message="Retrieving your saved practice and exam results."
+          />
+        )}
 
-      <div>
-        <h2 style={{ color: '#0F172A', fontSize: '24px', fontWeight: '800', marginBottom: '24px' }}>Recent Sessions</h2>
-        {performances.length === 0 ? (
-          <div style={{ padding: '64px 40px', background: 'white', borderRadius: '24px', border: '1px dashed #CBD5E1', textAlign: 'center' }}>
-            <div style={{ fontSize: '64px', marginBottom: '24px' }}>📊</div>
-            <h3 style={{ color: '#1E293B', fontSize: '24px', fontWeight: '800', marginBottom: '12px' }}>No performance data yet</h3>
-            <p style={{ color: '#64748B', fontSize: '16px', maxWidth: '400px', margin: '0 auto' }}>Complete practice tests or mock exams to start tracking your progress and reviewing your mistakes.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
-            {performances.map((perf, idx) => (
-              <div 
-                key={idx} 
-                onClick={() => setSelectedPerf(perf)}
-                style={{ background: 'white', border: '1px solid #F1F5F9', borderRadius: '20px', padding: '24px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 4px 15px rgba(0,0,0,0.03)', cursor: 'pointer', transition: 'all 0.2s' }}
-                onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 12px 25px rgba(0,0,0,0.06)'; e.currentTarget.style.borderColor = '#BFDBFE'; }}
-                onMouseOut={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 15px rgba(0,0,0,0.03)'; e.currentTarget.style.borderColor = '#F1F5F9'; }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                  <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: perf.percentage >= 70 ? 'rgba(59, 130, 246, 0.1)' : 'rgba(30, 64, 175, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: perf.percentage >= 70 ? '#3B82F6' : '#1E40AF', fontWeight: '800', fontSize: '18px' }}>
-                    {perf.percentage}%
-                  </div>
-                  <div>
-                    <h3 style={{ margin: '0 0 8px 0', fontSize: '20px', color: '#1E293B', fontWeight: '700', textTransform: 'capitalize' }}>
-                      {perf.subject.replace(/-/g, ' ')}
-                    </h3>
-                    <div style={{ color: '#64748B', fontSize: '14px', display: 'flex', gap: '16px', fontWeight: '500' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ color: '#3B82F6' }}>●</span> {perf.type}</span>
-                      <span>📅 {new Date(perf.created_at).toLocaleDateString()}</span>
-                    </div>
-                  </div>
+        {!loading && error && (
+          <DesktopErrorCard message={error} onRetry={loadPerformances} />
+        )}
+
+        {!loading && !error && (
+          <>
+            {performances.length > 0 && (
+              <div className="d-grid-4">
+                <div className="d-card" style={{ padding: "16px" }}>
+                  <strong style={{ display: "block", fontSize: "24px", color: "#2563EB" }}>
+                    {calculateAverage()}%
+                  </strong>
+                  <span className="d-support" style={{ fontWeight: 700 }}>Average Score</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                  <div style={{ textAlign: 'right', paddingRight: '24px', borderRight: '1px solid #E2E8F0' }}>
-                    <div style={{ fontSize: '18px', fontWeight: '700', color: '#1E293B' }}>
-                      {perf.score} <span style={{ color: '#94A3B8', fontSize: '14px' }}>/ {perf.total}</span>
-                    </div>
-                    <div style={{ color: '#64748B', fontSize: '13px', fontWeight: '500', marginTop: '4px' }}>
-                      Score
-                    </div>
-                  </div>
-                  <div style={{ color: '#3B82F6', fontWeight: '700', fontSize: '15px' }}>
-                    Review →
-                  </div>
+                <div className="d-card" style={{ padding: "16px" }}>
+                  <strong style={{ display: "block", fontSize: "24px", color: "#0B2144" }}>
+                    {performances.length}
+                  </strong>
+                  <span className="d-support" style={{ fontWeight: 700 }}>Tests &amp; Papers Finished</span>
+                </div>
+                <div className="d-card" style={{ padding: "16px" }}>
+                  <strong style={{ display: "block", fontSize: "24px", color: "#0B2144" }}>
+                    {totalQuestionsAttempted}
+                  </strong>
+                  <span className="d-support" style={{ fontWeight: 700 }}>Total Questions Attempted</span>
+                </div>
+                <div className="d-card" style={{ padding: "16px" }}>
+                  <strong style={{ display: "block", fontSize: "24px", color: "#15803D" }}>
+                    {totalCorrectAnswers}
+                  </strong>
+                  <span className="d-support" style={{ fontWeight: 700 }}>Correct Answers</span>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+
+            <h2 className="d-h2">Completed Sessions</h2>
+
+            {performances.length === 0 ? (
+              <DesktopEmptyCard
+                title="No test results yet"
+                message="Finish a past question paper, topic practice, or timed CBT exam to see your score history and review answers here."
+                action={
+                  <Link to={`/dashboard/${activeExam}/cbt`} className="d-btn d-btn-primary">
+                    Take a CBT Practice Test →
+                  </Link>
+                }
+              />
+            ) : (
+              <div style={{ display: "grid", gap: "12px" }}>
+                {performances.map((perf, idx) => (
+                  <button
+                    key={perf.id || idx}
+                    type="button"
+                    onClick={() => setSelectedPerf(perf)}
+                    className="d-card d-card-link"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "16px",
+                      textAlign: "left",
+                      width: "100%",
+                      padding: "16px 20px",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: "52px",
+                          height: "52px",
+                          borderRadius: "12px",
+                          background: perf.percentage >= 50 ? "#EFF6FF" : "#FEF2F2",
+                          color: perf.percentage >= 50 ? "#2563EB" : "#DC2626",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontWeight: 800,
+                          fontSize: "15px",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {perf.percentage}%
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <h3 className="d-h3" style={{ textTransform: "capitalize", marginBottom: "4px" }}>
+                          {(perf.subject || "Exam").replace(/-/g, " ")}
+                        </h3>
+                        <p className="d-support">
+                          <span style={{ color: "#2563EB", fontWeight: 700 }}>{perf.type}</span>{" "}
+                          &middot; {new Date(perf.created_at).toLocaleDateString()} &middot; Score:{" "}
+                          <strong>{perf.score} / {perf.total}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <span style={{ color: "#2563EB", fontWeight: 800, fontSize: "14px", flexShrink: 0 }}>
+                      Review Questions →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
-    </main>
+    </DesktopShell>
   );
 }
